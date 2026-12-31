@@ -1,6 +1,6 @@
 import { ALL, CATEGORIES, COURSES, REST, SEVERITY_IDS } from '../constants';
 import type {
-  AppState, CategoryId, CourseId, Day, Diner, GroupId, Ingredient, PlannedMeal, Recipe, Restriction, Severity, Substitution,
+  AppState, CategoryId, CourseId, Day, Diner, ExtraItem, GroupId, Ingredient, PlannedMeal, Recipe, Restriction, Severity, Substitution, Unit,
 } from '../types';
 import { byName, roundForShopping } from './format';
 
@@ -103,8 +103,8 @@ export function mealConflicts(ctx: Ctx, meal: Omit<PlannedMeal, 'id'>, day: Part
   if (!recipe) return [];
   const { diners } = audience(ctx.state, day, meal.partyId);
   const result: Conflict[] = [];
-  for (const item of recipe.items) {
-    const ingredient = ctx.ingredients.get(item.ingredientId);
+  for (const id of new Set(recipe.items.map((i) => i.ingredientId))) {
+    const ingredient = ctx.ingredients.get(id);
     if (!ingredient) continue;
     for (const diner of diners) {
       const restrictions = matchingRestrictions(ingredient, diner);
@@ -146,9 +146,13 @@ export const uncheckableDiners = (state: AppState): Diner[] =>
 
 export interface Need {
   ingredient: Ingredient;
+  unit: Unit;
   amount: number;
   /** Část množství, která vznikla z náhrad. */
   substituteAmount: number;
+  /** Aspoň jeden recept surovinu uvádí bez množství. */
+  asNeeded: boolean;
+  substitute: boolean;
 }
 
 /** Suroviny na jedno jídlo pro ty, kdo ho jedí, včetně náhrad. */
@@ -158,16 +162,22 @@ export function mealNeeds(ctx: Ctx, meal: PlannedMeal, day: Parties): Need[] {
   const { groupPortions, diners } = audience(ctx.state, day, meal.partyId);
   const conflicts = mealConflicts(ctx, meal, day);
   const needs = new Map<string, Need>();
-  const add = (id: string, amount: number, isSubstitute: boolean) => {
+  const add = (id: string, unit: Unit, amount: number | null, isSubstitute: boolean) => {
     const ingredient = ctx.ingredients.get(id);
-    if (!ingredient || amount <= 0) return;
-    const need = needs.get(id) ?? { ingredient, amount: 0, substituteAmount: 0 };
-    need.amount += amount;
-    if (isSubstitute) need.substituteAmount += amount;
-    needs.set(id, need);
+    if (!ingredient || (amount !== null && amount <= 0)) return;
+    const key = `${id}|${unit}`;
+    const need = needs.get(key) ?? {
+      ingredient, unit, amount: 0, substituteAmount: 0, asNeeded: false, substitute: isSubstitute,
+    };
+    if (amount === null) need.asNeeded = true;
+    else need.amount += amount;
+    if (isSubstitute) need.substituteAmount += amount ?? 0;
+    else need.substitute = false;
+    needs.set(key, need);
   };
 
   for (const item of recipe.items) {
+    const perPortion = item.amount === null ? null : item.amount / recipe.portions;
     let portions = groupPortions;
     for (const diner of diners) {
       const coef = coefficient(ctx.state, diner.groupId);
@@ -175,49 +185,75 @@ export function mealNeeds(ctx: Ctx, meal: PlannedMeal, day: Parties): Need[] {
         (c) => c.diner.id === diner.id && c.ingredient.id === item.ingredientId,
       )?.substitution;
       if (!sub) portions += coef;
-      else if (sub.substituteId) add(sub.substituteId, item.amount * (sub.ratio ?? 0) * coef, true);
+      else if (sub.substituteId)
+        add(sub.substituteId, sub.unit ?? item.unit, perPortion === null ? null : perPortion * (sub.ratio ?? 0) * coef, true);
     }
-    add(item.ingredientId, item.amount * portions, false);
+    if (portions > 0) add(item.ingredientId, item.unit, perPortion === null ? null : perPortion * portions, false);
   }
   return [...needs.values()];
 }
 
 export type ShoppingStatus = 'koupit' | 'dokoupit' | 'koupeno';
+export interface Amount { unit: Unit; amount: number }
 
-export interface ShoppingLine extends Need {
-  /** Kolik už bylo koupeno, když množství po odškrtnutí narostlo. */
-  bought: number;
+/** Jedna surovina v nákupu. Prázdné `amounts` = koupit podle potřeby. */
+export interface ShoppingLine {
+  ingredient: Ingredient;
+  amounts: Amount[];
+  /** Kolik ještě chybí, když množství po odškrtnutí narostlo. */
+  missing: Amount[];
+  asNeeded: boolean;
+  /** Celá položka se kupuje jen jako náhrada. */
+  substitute: boolean;
+  substituteAmounts: Amount[];
   status: ShoppingStatus;
 }
 
 export interface ShoppingList {
-  sections: { category: CategoryId; name: string; lines: ShoppingLine[] }[];
+  sections: { category: CategoryId; name: string; lines: ShoppingLine[]; extras: ExtraItem[] }[];
   unresolved: number;
+  /** Jídla, ke kterým chybí suroviny, takže v nákupu nejsou. */
+  withoutItems: string[];
 }
 
 export const rangeKey = (from: number, to: number) => `${from}-${to}`;
 
 export function shoppingList(ctx: Ctx, from: number, to: number): ShoppingList {
-  const totals = new Map<string, Need>();
+  const totals = new Map<string, Need[]>();
+  const withoutItems = new Set<string>();
   const days = ctx.state.plan.days.slice(from, to + 1);
   for (const { meal, day } of days.flatMap((d) => dayMeals(d).map((m) => ({ meal: m, day: d })))) {
+    const recipe = ctx.recipes.get(meal.recipeId);
+    if (recipe && !recipe.items.length) withoutItems.add(recipe.name);
     for (const need of mealNeeds(ctx, meal, day)) {
-      const total = totals.get(need.ingredient.id) ?? { ingredient: need.ingredient, amount: 0, substituteAmount: 0 };
-      total.amount += need.amount;
-      total.substituteAmount += need.substituteAmount;
-      totals.set(need.ingredient.id, total);
+      const list = totals.get(need.ingredient.id) ?? [];
+      const total = list.find((n) => n.unit === need.unit);
+      if (total) {
+        total.amount += need.amount;
+        total.substituteAmount += need.substituteAmount;
+        total.asNeeded ||= need.asNeeded;
+        total.substitute &&= need.substitute;
+      } else list.push({ ...need });
+      totals.set(need.ingredient.id, list);
     }
   }
   const checked = ctx.state.shopping.checked[rangeKey(from, to)] ?? {};
+  const round = (needs: Need[], value: (n: Need) => number): Amount[] =>
+    needs.filter((n) => value(n) > 0).map((n) => ({ unit: n.unit, amount: roundForShopping(value(n)) }));
   const lines = [...totals.values()]
-    .map((t): ShoppingLine => {
-      const amount = roundForShopping(t.amount);
-      const bought = checked[t.ingredient.id];
+    .map((needs): ShoppingLine => {
+      const { ingredient } = needs[0];
+      const amounts = round(needs, (n) => n.amount);
+      const bought = checked[ingredient.id];
+      const missing = amounts
+        .map((a) => ({ unit: a.unit, amount: a.amount - (bought?.[a.unit] ?? 0) }))
+        .filter((a) => a.amount > 0);
       return {
-        ...t,
-        amount,
-        bought: bought ?? 0,
-        status: bought === undefined ? 'koupit' : bought >= amount ? 'koupeno' : 'dokoupit',
+        ingredient, amounts, missing,
+        asNeeded: needs.some((n) => n.asNeeded),
+        substitute: needs.every((n) => n.substitute),
+        substituteAmounts: round(needs, (n) => n.substituteAmount),
+        status: !bought ? 'koupit' : missing.length ? 'dokoupit' : 'koupeno',
       };
     })
     .sort((a, b) => byName(a.ingredient, b.ingredient));
@@ -227,7 +263,36 @@ export function shoppingList(ctx: Ctx, from: number, to: number): ShoppingList {
       category: c.id,
       name: c.name,
       lines: lines.filter((l) => l.ingredient.category === c.id),
-    })).filter((s) => s.lines.length),
+      extras: ctx.state.shopping.extras.filter((e) => e.category === c.id),
+    })).filter((s) => s.lines.length || s.extras.length),
     unresolved: days.reduce((sum, d) => sum + unresolvedInDay(ctx, d).length, 0),
+    withoutItems: [...withoutItems],
   };
+}
+
+/** Doplní první doporučenou náhradu, která strávníkovi vyhovuje. Zbytek nechá na člověku. */
+export function fillSuggested(state: AppState): AppState {
+  const ctx = makeCtx(state);
+  const fill = (meal: PlannedMeal, day: Day): PlannedMeal => {
+    const added = mealConflicts(ctx, meal, day).flatMap((c): Substitution[] => {
+      if (c.substitution) return [];
+      const id = c.ingredient.substitutes.find((x) => {
+        const i = ctx.ingredients.get(x);
+        return i && !matchingRestrictions(i, c.diner).length;
+      });
+      return id ? [{ dinerId: c.diner.id, ingredientId: c.ingredient.id, substituteId: id, ratio: 1 }] : [];
+    });
+    return added.length ? { ...meal, substitutions: [...meal.substitutions, ...added] } : meal;
+  };
+  const days = state.plan.days.map((day) => ({
+    ...day,
+    meals: Object.fromEntries(COURSES.map(({ id }) => [id, day.meals[id].map((m) => fill(m, day))])) as Day['meals'],
+  }));
+  return { ...state, plan: { ...state.plan, days } };
+}
+
+/** Úseky mezi nákupními dny: každý nákup vystačí do dne před dalším. */
+export function shoppingTrips(state: AppState): { from: number; to: number }[] {
+  const starts = state.plan.days.flatMap((d, i) => (d.shoppingDay ? [i] : []));
+  return starts.map((from, i) => ({ from, to: (starts[i + 1] ?? state.plan.days.length) - 1 }));
 }

@@ -76,7 +76,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const previous = t?.past.at(-1);
       if (!t || !previous) return t;
       // Odškrtnutý nákup zůstává, vrací se jen plán, recepty a strávníci.
-      const shopping = { ...previous.shopping, checked: t.present.shopping.checked };
+      const shopping = { ...previous.shopping, checked: t.present.shopping.checked, extras: t.present.shopping.extras };
       return { present: { ...previous, shopping }, past: t.past.slice(0, -1) };
     });
     setToast(null);

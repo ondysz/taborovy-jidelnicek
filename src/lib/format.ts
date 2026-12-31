@@ -1,3 +1,4 @@
+import { UNITS } from '../constants';
 import type { Unit } from '../types';
 
 const nf = (digits: number) => new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: digits });
@@ -5,9 +6,14 @@ const nf = (digits: number) => new Intl.NumberFormat('cs-CZ', { maximumFractionD
 export const formatNumber = (n: number, digits = 2) => nf(digits).format(n);
 
 export function formatAmount(amount: number, unit: Unit): string {
-  if (unit === 'ks') return `${nf(1).format(amount)} ks`;
-  if (amount >= 1000) return `${nf(2).format(amount / 1000)} ${unit === 'g' ? 'kg' : 'l'}`;
-  return `${nf(amount < 100 ? 1 : 0).format(amount)} ${unit}`;
+  if (unit === 'g' || unit === 'ml') {
+    if (amount >= 1000) return `${nf(2).format(amount / 1000)} ${unit === 'g' ? 'kg' : 'l'}`;
+    return `${nf(amount < 100 ? 1 : 0).format(amount)} ${unit}`;
+  }
+  const shown = Math.round(amount * 10) / 10;
+  const [one, few, many] = UNITS[unit];
+  const word = !Number.isInteger(shown) ? few : shown === 1 ? one : shown >= 2 && shown <= 4 ? few : many;
+  return `${nf(1).format(amount)} ${word}`;
 }
 
 /** Nákup zaokrouhlujeme nahoru až po sečtení, na celé kusy, gramy a mililitry. */
@@ -25,6 +31,13 @@ export function dayDate(startDate: string | null, index: number): Date | null {
   const date = new Date(y, m - 1, d + index);
   return Number.isNaN(date.getTime()) ? null : date;
 }
+
+/** Datum bez časové zóny jako YYYY-MM-DD. */
+export const isoDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 export function formatDay(startDate: string | null, index: number): string {
   const date = dayDate(startDate, index);

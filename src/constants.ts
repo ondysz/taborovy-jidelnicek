@@ -1,6 +1,6 @@
-import type { AllergenId, CategoryId, CourseId, Severity } from './types';
+import type { AllergenId, CategoryId, CourseId, Severity, Unit } from './types';
 
-export const MAX_DAYS = 14;
+export const MAX_DAYS = 31;
 
 /** Pevné hodnoty `PlannedMeal.partyId`. */
 export const ALL = 'vsichni';
@@ -37,10 +37,35 @@ export const SEVERITIES: Record<Severity, string> = {
 export const SEVERITY_IDS: Severity[] = ['mirna', 'stredni', 'zavazna'];
 
 export const CATEGORIES: { id: CategoryId; name: string }[] = [
-  { id: 'zelenina', name: 'Zelenina a ovoce' },
-  { id: 'maso', name: 'Maso a uzeniny' },
-  { id: 'mlecne', name: 'Mléčné výrobky a vejce' },
+  { id: 'zelenina', name: 'Ovoce a zelenina' },
   { id: 'pecivo', name: 'Pečivo' },
-  { id: 'suche', name: 'Suché potraviny' },
-  { id: 'ostatni', name: 'Ostatní' },
+  { id: 'suche', name: 'Suché věci' },
+  { id: 'konzervy', name: 'Konzervy a sklinky' },
+  { id: 'maso', name: 'Maso a uzeniny' },
+  { id: 'mlecne', name: 'Chlaďák' },
+  { id: 'bezlepek', name: 'Bezlepek' },
+  { id: 'koreni', name: 'Koření' },
+  { id: 'ostatni', name: 'Zbytek' },
+  { id: 'drogerie', name: 'Drogerka' },
 ];
+
+/** Jednotka → tvary pro 1, 2 a 5. */
+export const UNITS: Record<Unit, [string, string, string]> = {
+  g: ['g', 'g', 'g'],
+  ml: ['ml', 'ml', 'ml'],
+  ks: ['ks', 'ks', 'ks'],
+  bal: ['balení', 'balení', 'balení'],
+  kelímek: ['kelímek', 'kelímky', 'kelímků'],
+  sáček: ['sáček', 'sáčky', 'sáčků'],
+  konzerva: ['konzerva', 'konzervy', 'konzerv'],
+  svazek: ['svazek', 'svazky', 'svazků'],
+  palice: ['palice', 'palice', 'palic'],
+  stroužek: ['stroužek', 'stroužky', 'stroužků'],
+  PL: ['PL', 'PL', 'PL'],
+  ČL: ['ČL', 'ČL', 'ČL'],
+  špetka: ['špetka', 'špetky', 'špetek'],
+  hrnek: ['hrnek', 'hrnky', 'hrnků'],
+  kostka: ['kostka', 'kostky', 'kostek'],
+  mísa: ['mísa', 'mísy', 'mís'],
+};
+export const UNIT_IDS = Object.keys(UNITS) as Unit[];

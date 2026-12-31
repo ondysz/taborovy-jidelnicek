@@ -26,8 +26,8 @@ Celý stav je jeden JSON objekt `AppState`, viz [src/types.ts](src/types.ts). Uk
 | `Party` | skupina, která v daný den jí zvlášť (výlet): počty lidí a jmenovitě strávníci s omezením |
 | `PlannedMeal` | odkaz na recept, pro koho je (všichni, v táboře, skupina) a náhrady platné jen pro toto jídlo |
 | `Substitution` | strávník + původní surovina → náhrada (nebo vynechat) a poměr množství |
-| `Recipe` | suroviny s množstvím na 1 standardní porci |
-| `Ingredient` | jednotka, kategorie nákupu, alergeny, doporučené náhrady |
+| `Recipe` | na kolik porcí je, suroviny s množstvím a jednotkou (prázdné množství = podle potřeby) |
+| `Ingredient` | obvyklá jednotka, kategorie nákupu, alergeny, doporučené náhrady |
 | `Diner` | jméno, velikost porce, omezení se závažností a poznámkou |
 | `Group` | počet lidí bez omezení a koeficient porce |
 
@@ -42,6 +42,13 @@ Celý stav je jeden JSON objekt `AppState`, viz [src/types.ts](src/types.ts). Uk
 - Odškrtnutí si pamatuje koupené množství. Když potřeba vzroste, položka ukáže, kolik dokoupit.
 - Každý rozsah dnů má vlastní odškrtávání.
 
+## Import a export
+
+- **Jídelníček z .xlsx** ([menu.ts](src/lib/io/menu.ts)): datum před sloupcem Snídaně, chody v záhlaví, volitelně sloupec Nákup, poznámky, počty a tabulka Intolerance. Rok se ověří podle dne v týdnu.
+- **Recepty z .docx** ([recipes.ts](src/lib/io/recipes.ts)): odrážky chod → recept → suroviny. Suroviny se sjednotí podle [catalog.ts](src/data/catalog.ts), odkud mají i alergeny.
+- **Export**: jídelníček jako .xlsx (jde načíst zpět), nákup jako .docx, obojí i zkopírováním do Google.
+- Výchozí data jsou tábor 2026 bez jmen ([seed.json](src/data/seed.json)). Repozitář je veřejný, jména sem nepatří.
+
 ## Obrazovky
 
 | Obrazovka | Soubor |
@@ -51,7 +58,7 @@ Celý stav je jeden JSON objekt `AppState`, viz [src/types.ts](src/types.ts). Uk
 | Rozdělení dne na skupiny | [src/components/DayPartiesDialog.tsx](src/components/DayPartiesDialog.tsx) |
 | Strávníci a porce | [src/screens/DinersScreen.tsx](src/screens/DinersScreen.tsx) |
 | Recepty a suroviny | [src/screens/RecipesScreen.tsx](src/screens/RecipesScreen.tsx) |
-| Nákup, tisk, CSV | [src/screens/ShoppingScreen.tsx](src/screens/ShoppingScreen.tsx) |
+| Nákup, tisk, dokument | [src/screens/ShoppingScreen.tsx](src/screens/ShoppingScreen.tsx) |
 
 Výpočty jsou v [src/lib/calc.ts](src/lib/calc.ts), úpravy plánu v [src/lib/plan.ts](src/lib/plan.ts).
 

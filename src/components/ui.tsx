@@ -34,6 +34,24 @@ export function IconButton({
   );
 }
 
+/** Tlačítko, které otevře výběr souboru. Stejný soubor jde vybrat i podruhé. */
+export function FileButton({ accept, onFile, ...props }: { accept: string; onFile: (file: File) => void } & Parameters<typeof Button>[0]) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Button {...props} onClick={() => input.current?.click()} />
+      <input
+        ref={input} type="file" accept={accept} hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) onFile(file);
+        }}
+      />
+    </>
+  );
+}
+
 export function Dialog({
   title, onClose, children, footer, wide = false,
 }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {

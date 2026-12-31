@@ -1,12 +1,13 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { FileUp, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { ImportRecipesDialog } from '../components/ImportRecipesDialog';
 import { Button, Dialog, IconButton, NumberField, PageHeader } from '../components/ui';
-import { ALLERGEN_IDS, ALLERGENS, CATEGORIES, COURSES } from '../constants';
-import type { Ctx } from '../lib/calc';
-import { byName, formatAmount, normalize } from '../lib/format';
+import { ALLERGEN_IDS, ALLERGENS, CATEGORIES, COURSES, UNIT_IDS, UNITS } from '../constants';
+import { portionTotals, type Ctx } from '../lib/calc';
+import { byName, formatAmount, formatNumber, normalize } from '../lib/format';
 import { allMeals, uid } from '../lib/plan';
 import { useStore } from '../store';
-import type { AllergenId, AppState, CategoryId, Ingredient, Recipe, Unit } from '../types';
+import type { AllergenId, AppState, CategoryId, Ingredient, Recipe, RecipeItem, Unit } from '../types';
 
 const recipeAllergens = (ctx: Ctx, r: Recipe) =>
   ALLERGEN_IDS.filter((a) => r.items.some((i) => ctx.ingredients.get(i.ingredientId)?.allergens.includes(a)));
@@ -19,11 +20,12 @@ const ingredientUsed = (s: AppState, id: string) =>
   allMeals(s).some((l) => l.meal.substitutions.some((x) => x.substituteId === id)) ||
   s.diners.some((d) => d.restrictions.some((r) => r.ingredientIds.includes(id)));
 
-const newIngredient = (): Ingredient => ({ id: uid(), name: '', unit: 'g', category: 'suche', allergens: [], substitutes: [] });
+const newIngredient = (): Ingredient => ({ id: uid(), name: '', unit: 'g', category: 'suche', allergens: [], substitutes: [], unchecked: false });
 
 export function RecipesScreen() {
   const { state, ctx } = useStore();
   const [view, setView] = useState<'recipes' | 'ingredients'>('recipes');
+  const [importing, setImporting] = useState(false);
   const [query, setQuery] = useState('');
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [ingredient, setIngredient] = useState<Ingredient | null>(null);
@@ -41,7 +43,8 @@ export function RecipesScreen() {
           ))}
         </div>
         <input type="search" className="field w-44" placeholder="Hledat" aria-label="Hledat" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <Button variant="primary" onClick={() => (view === 'recipes' ? setRecipe({ id: uid(), name: '', courses: ['obed'], items: [], note: '' }) : setIngredient(newIngredient()))}>
+        {view === 'recipes' && <Button onClick={() => setImporting(true)}><FileUp size={16} aria-hidden />Načíst dokument</Button>}
+        <Button variant="primary" onClick={() => (view === 'recipes' ? setRecipe({ id: uid(), name: '', courses: ['obed'], portions: Math.round(portionTotals(state).portions) || 1, marks: '', items: [], note: '' }) : setIngredient(newIngredient()))}>
           <Plus size={17} aria-hidden />{view === 'recipes' ? 'Nový recept' : 'Nová surovina'}
         </Button>
       </PageHeader>
@@ -52,11 +55,12 @@ export function RecipesScreen() {
               <li key={r.id}>
                 <button type="button" className={row} onClick={() => setRecipe(r)}>
                   <span className="flex flex-wrap items-baseline justify-between gap-x-4">
-                    <strong className="font-semibold">{r.name}</strong>
+                    <strong className="font-semibold">{r.name} {r.marks}</strong>
                     <span className="text-sm text-muted">{COURSES.filter((c) => r.courses.includes(c.id)).map((c) => c.name).join(', ')}</span>
                   </span>
                   <span className="mt-0.5 block text-sm text-muted">
-                    {r.items.map((i) => { const ing = ctx.ingredients.get(i.ingredientId)!; return `${ing.name} ${formatAmount(i.amount, ing.unit)}`; }).join(', ')}
+                    {r.items.length ? `Na ${formatNumber(r.portions, 1)} porcí: ` : 'Zatím bez surovin'}
+                    {r.items.map((i) => `${ctx.ingredients.get(i.ingredientId)!.name}${i.amount === null ? '' : ` ${formatAmount(i.amount, i.unit)}`}`).join(', ')}
                   </span>
                   {recipeAllergens(ctx, r).length > 0 && <span className="mt-0.5 block text-sm text-forest">Obsahuje: {recipeAllergens(ctx, r).map((a) => ALLERGENS[a].toLowerCase()).join(', ')}</span>}
                 </button>
@@ -66,14 +70,16 @@ export function RecipesScreen() {
               <li key={i.id}>
                 <button type="button" className={`${row} flex flex-wrap items-baseline gap-x-4`} onClick={() => setIngredient(i)}>
                   <strong className="font-semibold">{i.name}</strong>
-                  <span className="text-sm text-muted">{CATEGORIES.find((c) => c.id === i.category)!.name}, v {i.unit}</span>
+                  <span className="text-sm text-muted">{CATEGORIES.find((c) => c.id === i.category)!.name}</span>
                   {i.allergens.length > 0 && <span className="text-sm text-forest">{i.allergens.map((a) => ALLERGENS[a].toLowerCase()).join(', ')}</span>}
+                  {i.unchecked && <span className="text-sm text-muted">zkontrolovat složení</span>}
                 </button>
               </li>
             ))}
         {!(view === 'recipes' ? recipes : ingredients).length && <li className="p-8 text-center text-muted">Nic neodpovídá hledání.</li>}
       </ul>
 
+      {importing && <ImportRecipesDialog onClose={() => setImporting(false)} />}
       {recipe && <RecipeDialog key={recipe.id} initial={recipe} onClose={() => setRecipe(null)} />}
       {ingredient && <IngredientDialog key={ingredient.id} initial={ingredient} onClose={() => setIngredient(null)} />}
     </>
@@ -87,13 +93,15 @@ function RecipeDialog({ initial, onClose }: { initial: Recipe; onClose: () => vo
   const [creating, setCreating] = useState<Ingredient | null>(null);
   const exists = ctx.recipes.has(initial.id);
   const uses = allMeals(state).filter((l) => l.meal.recipeId === initial.id).length;
-  const addItem = (ingredientId: string) => setR((x) => ({ ...x, items: [...x.items, { ingredientId, amount: 0 }] }));
+  const addItem = (ingredientId: string) => setR((x) => ({ ...x, items: [...x.items, { ingredientId, amount: null, unit: state.ingredients.find((i) => i.id === ingredientId)?.unit ?? 'g', note: '' }] }));
+  const setItem = (index: number, patch: Partial<RecipeItem>) =>
+    setR((x) => ({ ...x, items: x.items.map((it, n) => (n === index ? { ...it, ...patch } : it)) }));
 
   const save = () => {
     if (!r.name.trim()) return setError('Vyplň název.');
     if (!r.courses.length) return setError('Vyber aspoň jeden chod.');
-    if (!r.items.length) return setError('Přidej aspoň jednu surovinu.');
-    if (r.items.some((i) => !(i.amount > 0))) return setError('Doplň množství u všech surovin.');
+    if (!(r.portions > 0)) return setError('Doplň, na kolik porcí recept je.');
+    if (r.items.some((i) => i.amount === 0)) return setError('Množství nemůže být nula. Prázdné pole znamená podle potřeby.');
     update((s) => ({ ...s, recipes: upsert(s.recipes, { ...r, name: r.name.trim() }) }));
     onClose();
   };
@@ -125,18 +133,21 @@ function RecipeDialog({ initial, onClose }: { initial: Recipe; onClose: () => vo
             ))}
           </div>
         </fieldset>
-        <h3 className="mt-4 font-semibold">Suroviny na 1 standardní porci</h3>
+        <label className="mt-4 flex items-center gap-2 font-semibold">Suroviny na
+          <NumberField className="max-w-20" aria-label="Počet standardních porcí" value={r.portions || null} onChange={(n) => setR({ ...r, portions: n ?? 0 })} />standardních porcí
+        </label>
+        <p className="mt-1 text-sm text-muted">Prázdné množství znamená podle potřeby.</p>
         <ul className="mt-2 grid gap-2">
-          {r.items.map((item) => {
-            const ing = ctx.ingredients.get(item.ingredientId);
-            if (!ing) return null;
+          {r.items.map((item, index) => {
+            const name = ctx.ingredients.get(item.ingredientId)?.name;
             return (
-              <li key={ing.id} className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1">{ing.name}</span>
-                <NumberField className="max-w-24" aria-label={`Množství: ${ing.name}`} value={item.amount || null}
-                  onChange={(n) => setR({ ...r, items: r.items.map((x) => (x.ingredientId === ing.id ? { ...x, amount: n ?? 0 } : x)) })} />
-                <span className="w-6">{ing.unit}</span>
-                <IconButton label={`Odebrat ${ing.name}`} onClick={() => setR({ ...r, items: r.items.filter((x) => x.ingredientId !== ing.id) })}><Trash2 size={16} /></IconButton>
+              <li key={index} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="min-w-32 flex-1">{name}{item.note && <span className="block text-muted">{item.note}</span>}</span>
+                <NumberField className="max-w-22" aria-label={`Množství: ${name}`} value={item.amount} onChange={(amount) => setItem(index, { amount })} />
+                <select className="field w-28" aria-label={`Jednotka: ${name}`} value={item.unit} onChange={(e) => setItem(index, { unit: e.target.value as Unit })}>
+                  {UNIT_IDS.map((u) => <option key={u} value={u}>{UNITS[u][0]}</option>)}
+                </select>
+                <IconButton label={`Odebrat ${name}`} onClick={() => setR({ ...r, items: r.items.filter((_, n) => n !== index) })}><Trash2 size={16} /></IconButton>
               </li>
             );
           })}
@@ -144,7 +155,7 @@ function RecipeDialog({ initial, onClose }: { initial: Recipe; onClose: () => vo
         <div className="mt-2 flex flex-wrap gap-2">
           <select aria-label="Přidat surovinu" className="field w-auto flex-1" value="" onChange={(e) => addItem(e.target.value)}>
             <option value="">Přidat surovinu</option>
-            {state.ingredients.filter((i) => !r.items.some((x) => x.ingredientId === i.id)).sort(byName).map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}
+            {state.ingredients.filter((i) => !r.items.some((x) => x.ingredientId === i.id)).sort(byName).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
           </select>
           <Button onClick={() => setCreating(newIngredient())}><Plus size={16} aria-hidden />Nová surovina</Button>
         </div>
@@ -195,11 +206,10 @@ function IngredientDialog({ initial, onClose, onSaved }: { initial: Ingredient; 
         <label><span className="label">Kategorie nákupu</span>
           <select className="field" value={i.category} onChange={(e) => setI({ ...i, category: e.target.value as CategoryId })}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         </label>
-        <label><span className="label">Jednotka</span>
-          <select className="field disabled:bg-mist" disabled={used} value={i.unit} onChange={(e) => setI({ ...i, unit: e.target.value as Unit })}>
-            <option value="g">gramy</option><option value="ml">mililitry</option><option value="ks">kusy</option>
+        <label><span className="label">Obvyklá jednotka</span>
+          <select className="field" value={i.unit} onChange={(e) => setI({ ...i, unit: e.target.value as Unit })}>
+            {UNIT_IDS.map((u) => <option key={u} value={u}>{UNITS[u][0]}</option>)}
           </select>
-          {used && <span className="text-sm text-muted">Surovina se používá, jednotku už nejde změnit.</span>}
         </label>
       </div>
       <fieldset className="mt-4"><legend className="label">Obsahuje alergeny</legend>
@@ -211,6 +221,10 @@ function IngredientDialog({ initial, onClose, onSaved }: { initial: Ingredient; 
           ))}
         </div>
       </fieldset>
+      <label className="mt-2 flex min-h-9 items-center gap-2 text-sm">
+        <input type="checkbox" className="size-4 accent-forest" checked={!i.unchecked} onChange={(e) => setI({ ...i, unchecked: !e.target.checked })} />
+        Alergeny jsem ověřil(a) podle obalu
+      </label>
       <label className="mt-4 block"><span className="label">Doporučené náhrady</span>
         <select className="field" value="" onChange={(e) => setI({ ...i, substitutes: [...i.substitutes, e.target.value] })}>
           <option value="">Přidat náhradu</option>

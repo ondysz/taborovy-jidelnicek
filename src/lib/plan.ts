@@ -7,6 +7,8 @@ export const uid = () => crypto.randomUUID();
 export const emptyDay = (): Day => ({
   id: uid(),
   parties: [],
+  note: '',
+  shoppingDay: false,
   meals: { snidane: [], svacina1: [], obed: [], svacina2: [], vecere: [] },
 });
 
@@ -103,6 +105,8 @@ export function swapMeals(state: AppState, aId: string, bId: string): AppState {
 
 const cloneDay = (day: Day): Day => ({
   id: uid(),
+  note: day.note,
+  shoppingDay: false,
   parties: structuredClone(day.parties),
   meals: Object.fromEntries(
     COURSES.map(({ id }) => [

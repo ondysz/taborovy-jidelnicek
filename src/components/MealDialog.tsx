@@ -1,11 +1,11 @@
 import { Check, Trash2, CircleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { ALLERGENS, COURSES } from '../constants';
+import { ALLERGENS, COURSES, UNITS } from '../constants';
 import { audience, matchingRestrictions, mealConflicts, mealNeeds, type Conflict } from '../lib/calc';
 import { byName, formatAmount, formatNumber } from '../lib/format';
 import { allMeals, dayLabel, findMeal, moveMeal, removeMeal, swapMeals, updateMeal } from '../lib/plan';
 import { useStore } from '../store';
-import type { CourseId, Substitution } from '../types';
+import type { CourseId, RecipeItem, Substitution } from '../types';
 import { PartySelect } from './DayPartiesDialog';
 import { Button, Dialog, NumberField, SeverityTag } from './ui';
 
@@ -17,6 +17,7 @@ export function MealDialog({ mealId, onClose }: { mealId: string; onClose: () =>
   const { meal, day } = location;
   const conflicts = mealConflicts(ctx, meal, day);
   const needs = mealNeeds(ctx, meal, day).sort((a, b) => byName(a.ingredient, b.ingredient));
+  const unchecked = needs.filter((n) => n.ingredient.unchecked).map((n) => n.ingredient.name);
   const course = COURSES.find((c) => c.id === location.course)!;
   const others = allMeals(state).filter((l) => l.meal.recipeId === recipe.id && l.meal.id !== mealId);
 
@@ -64,13 +65,15 @@ export function MealDialog({ mealId, onClose }: { mealId: string; onClose: () =>
 
       <section className="mt-5">
         <h3 className="font-semibold">Intolerance a náhrady</h3>
-        {conflicts.length ? (
+        {!recipe.items.length ? (
+          <p className="mt-1 text-sm text-muted">Recept nemá suroviny, takže u něj alergeny nejde ověřit. Doplníš je v záložce Recepty.</p>
+        ) : conflicts.length ? (
           <>
             <ul className="mt-2 divide-y divide-line border-y border-line">
               {conflicts.map((c) => (
                 <ConflictRow
                   key={`${c.diner.id}:${c.ingredient.id}`} conflict={c}
-                  baseAmount={recipe.items.find((i) => i.ingredientId === c.ingredient.id)!.amount}
+                  item={recipe.items.find((i) => i.ingredientId === c.ingredient.id)!} portions={recipe.portions}
                   onChange={(next) => setSubstitution(c, next)}
                 />
               ))}
@@ -84,20 +87,24 @@ export function MealDialog({ mealId, onClose }: { mealId: string; onClose: () =>
         )}
       </section>
 
+      {unchecked.length > 0 && (
+        <p className="mt-3 text-sm text-muted">Složení se liší podle výrobce, zkontroluj obal: {unchecked.join(', ')}.</p>
+      )}
+
       <section className="mt-6">
-        <h3 className="font-semibold">Suroviny na {formatNumber(audience(state, day, meal.partyId).portions, 1)} porce</h3>
+        <h3 className="font-semibold">Suroviny na {formatNumber(audience(state, day, meal.partyId).portions, 1)} porcí</h3>
         <table className="mt-2 w-full text-sm">
           <thead className="text-left text-muted">
-            <tr><th className="py-1 font-medium">Surovina</th><th className="py-1 text-right font-medium">Na 1 porci</th><th className="py-1 text-right font-medium">Celkem</th></tr>
+            <tr><th className="py-1 font-medium">Surovina</th><th className="py-1 text-right font-medium">V receptu na {formatNumber(recipe.portions, 1)}</th><th className="py-1 text-right font-medium">Celkem</th></tr>
           </thead>
           <tbody className="divide-y divide-line border-t border-line">
             {needs.map((n) => {
-              const item = recipe.items.find((i) => i.ingredientId === n.ingredient.id);
+              const item = recipe.items.find((i) => i.ingredientId === n.ingredient.id && i.unit === n.unit);
               return (
-                <tr key={n.ingredient.id}>
-                  <td className="py-1.5">{n.ingredient.name}{n.substituteAmount > 0 && <span className="ml-2 text-ok">náhrada</span>}</td>
-                  <td className="py-1.5 text-right text-muted">{item ? formatAmount(item.amount, n.ingredient.unit) : ''}</td>
-                  <td className="py-1.5 text-right font-medium">{formatAmount(n.amount, n.ingredient.unit)}</td>
+                <tr key={`${n.ingredient.id}|${n.unit}`}>
+                  <td className="py-1.5">{n.ingredient.name}{(n.substitute || n.substituteAmount > 0) && <span className="ml-2 text-ok">náhrada</span>}{item?.note && <span className="block text-muted">{item.note}</span>}</td>
+                  <td className="py-1.5 text-right text-muted">{item && item.amount !== null ? formatAmount(item.amount, item.unit) : ''}</td>
+                  <td className="py-1.5 text-right font-medium">{n.amount > 0 ? formatAmount(n.amount, n.unit) : 'podle potřeby'}</td>
                 </tr>
               );
             })}
@@ -115,8 +122,8 @@ const PROBLEM: Partial<Record<Conflict['status'], string>> = {
   'chybi-mnozstvi': 'Doplň množství náhrady, bez něj se nezapočte do nákupu.',
 };
 
-function ConflictRow({ conflict: c, baseAmount, onChange }: {
-  conflict: Conflict; baseAmount: number;
+function ConflictRow({ conflict: c, item, portions, onChange }: {
+  conflict: Conflict; item: RecipeItem; portions: number;
   onChange: (next: Omit<Substitution, 'dinerId' | 'ingredientId'> | null) => void;
 }) {
   const { state, ctx } = useStore();
@@ -126,14 +133,14 @@ function ConflictRow({ conflict: c, baseAmount, onChange }: {
   const rest = safe.filter((i) => !suggested.includes(i)).sort(byName);
   const replacement = substitution?.substituteId ? ctx.ingredients.get(substitution.substituteId) : undefined;
   const replacementListed = !replacement || safe.includes(replacement);
+  const baseAmount = (item.amount ?? 0) / portions;
+  const unit = substitution?.unit ?? item.unit;
   const id = `${diner.id}-${ingredient.id}`;
 
   const select = (value: string) => {
     if (value === '') return onChange(null);
     if (value === 'vynechat') return onChange({ substituteId: null, ratio: null });
-    const next = ctx.ingredients.get(value)!;
-    // Různé jednotky (kusy × gramy) nejde převést, množství musí doplnit člověk.
-    onChange({ substituteId: value, ratio: next.unit === ingredient.unit ? 1 : null });
+    onChange({ substituteId: value, ratio: 1 });
   };
 
   return (
@@ -162,12 +169,12 @@ function ConflictRow({ conflict: c, baseAmount, onChange }: {
             <optgroup label="Ostatní bez konfliktu">{rest.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</optgroup>
           </select>
         </div>
-        {replacement && (
+        {replacement && item.amount !== null && (
           <div className="w-36">
-            <label htmlFor={`amount-${id}`} className="label">Na porci ({replacement.unit})</label>
+            <label htmlFor={`amount-${id}`} className="label">Na porci ({UNITS[unit][0]})</label>
             <NumberField
               id={`amount-${id}`} value={substitution!.ratio === null ? null : substitution!.ratio * baseAmount}
-              onChange={(n) => onChange({ substituteId: replacement.id, ratio: n && baseAmount > 0 ? n / baseAmount : null })}
+              onChange={(n) => onChange({ substituteId: replacement.id, unit: substitution!.unit, ratio: n && baseAmount > 0 ? n / baseAmount : null })}
             />
           </div>
         )}

@@ -2,20 +2,24 @@ import {
   closestCenter, DndContext, DragOverlay, KeyboardSensor, MouseSensor, pointerWithin, rectIntersection,
   TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection,
 } from '@dnd-kit/core';
-import { ArrowDown, ArrowUp, Check, CircleAlert, Copy, GripVertical, Plus, Trash2, Users } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowDown, ArrowUp, Check, CircleAlert, Copy, FileSpreadsheet, FileUp, GripVertical, NotebookPen, Plus, ShoppingCart, Table2, Trash2, Users } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { DateRange } from '../components/DateRange';
+import { DayNoteDialog } from '../components/DayNoteDialog';
 import { DayPartiesDialog, PartyTag } from '../components/DayPartiesDialog';
+import { ImportMenuDialog } from '../components/ImportMenuDialog';
 import { MealDialog } from '../components/MealDialog';
 import { RecipePicker } from '../components/RecipePicker';
-import { IconButton, PageHeader } from '../components/ui';
+import { Button, IconButton, PageHeader } from '../components/ui';
 import { COURSES, MAX_DAYS, REST } from '../constants';
-import { mealConflicts, overAssigned, partyName, portionTotals, uncheckableDiners, uncoveredParties, unresolvedInDay } from '../lib/calc';
+import { fillSuggested, makeCtx, mealConflicts, overAssigned, partyName, portionTotals, uncheckableDiners, uncoveredParties, unresolvedInDay } from '../lib/calc';
+import { copyAndOpen, downloadFile, menuHtml, menuText, menuXlsx } from '../lib/export';
 import { formatDay, formatNumber, plural } from '../lib/format';
 import {
-  addMeal, allMeals, dayLabel, duplicateDay, moveDay, moveMeal, removeDay, setDayCount, swapMeals,
+  addMeal, allMeals, dayLabel, duplicateDay, moveDay, moveMeal, removeDay, swapMeals,
 } from '../lib/plan';
 import { useStore } from '../store';
-import type { CourseId, Day, PlannedMeal } from '../types';
+import type { AppState, CourseId, Day, PlannedMeal } from '../types';
 
 type DragData = { type: 'meal'; meal: PlannedMeal } | { type: 'day'; day: Day; index: number };
 type DropData =
@@ -38,11 +42,19 @@ const collision: CollisionDetection = (args) => {
   return meals.length ? meals : hits;
 };
 
+const unresolvedCount = (state: AppState) => {
+  const ctx = makeCtx(state);
+  return state.plan.days.reduce((sum, d) => sum + unresolvedInDay(ctx, d).length, 0);
+};
+
 export function PlanScreen() {
   const { state, ctx, update } = useStore();
   const { plan } = state;
   const [openMeal, setOpenMeal] = useState<string | null>(null);
   const [partiesOf, setPartiesOf] = useState<string | null>(null);
+  const [noteOf, setNoteOf] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [sheets, setSheets] = useState<'ok' | 'chyba' | null>(null);
   const [picker, setPicker] = useState<{ dayId: string; course: CourseId } | null>(null);
   const [dragged, setDragged] = useState<DragData | null>(null);
   const sensors = useSensors(
@@ -53,6 +65,12 @@ export function PlanScreen() {
   const totals = portionTotals(state);
   const unresolved = plan.days.reduce((sum, d) => sum + unresolvedInDay(ctx, d).length, 0);
   const unchecked = uncheckableDiners(state);
+
+  const fillable = useMemo(() => unresolvedCount(fillSuggested(state)) < unresolvedCount(state), [state]);
+  const empty = new Set(allMeals(state).map((l) => l.meal.recipeId).filter((id) => !ctx.recipes.get(id)?.items.length)).size;
+
+  const toSheets = () =>
+    copyAndOpen(menuHtml(state), menuText(state), 'https://sheets.new').then(() => setSheets('ok'), () => setSheets('chyba'));
 
   const firstUnresolved = () => {
     const hit = allMeals(state).find((l) => mealConflicts(ctx, l.meal, l.day).some((c) => !c.resolved));
@@ -73,30 +91,22 @@ export function PlanScreen() {
   return (
     <>
       <PageHeader title="Jídelníček">
-        <label className="flex items-center gap-2 text-sm font-medium">
-          Začátek
-          <input
-            type="date" className="field w-auto" value={plan.startDate ?? ''}
-            onChange={(e) => update((s) => ({ ...s, plan: { ...s.plan, startDate: e.target.value || null } }))}
-          />
-        </label>
-        <label className="flex items-center gap-2 text-sm font-medium">
-          Počet dní
-          <select
-            className="field w-auto" value={plan.days.length}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              update((s) => setDayCount(s, n), { toast: `Jídelníček má ${plural(n, 'den', 'dny', 'dní')}` });
-            }}
-          >
-            {Array.from({ length: MAX_DAYS }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-          </select>
-        </label>
+        <DateRange />
+        <Button onClick={() => setImporting(true)}><FileUp size={16} aria-hidden />Načíst tabulku</Button>
+        <Button onClick={() => downloadFile('jidelnicek.xlsx', menuXlsx(state))}><FileSpreadsheet size={16} aria-hidden />Stáhnout tabulku</Button>
+        <Button onClick={toSheets}><Table2 size={16} aria-hidden />Tabulky Google</Button>
       </PageHeader>
+
+      {sheets && (
+        <p role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-line bg-white px-4 py-2 text-sm print:hidden">
+          {sheets === 'ok' ? 'Jídelníček je zkopírovaný. V nové tabulce klikni do první buňky a vlož ho (Ctrl+V).' : 'Kopírování se nepovedlo. Stáhni tabulku a nahraj ji na Disk Google.'}
+          <Button onClick={() => setSheets(null)}>Skrýt</Button>
+        </p>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm print:hidden">
         <span>
-          <strong>{plural(totals.people, 'strávník', 'strávníci', 'strávníků')}</strong>, vaří se {formatNumber(totals.portions, 1)} standardní porce
+          <strong>{plural(totals.people, 'strávník', 'strávníci', 'strávníků')}</strong>, vaří se na {formatNumber(totals.portions, 1)} standardních porcí
         </span>
         {unresolved > 0 ? (
           <button type="button" onClick={firstUnresolved} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-line bg-white px-3 font-medium hover:bg-leaf">
@@ -106,9 +116,13 @@ export function PlanScreen() {
         ) : (
           <span className="inline-flex min-h-10 items-center gap-2 font-medium text-ok"><Check size={17} aria-hidden />Všechny náhrady jsou vyřešené</span>
         )}
+        {unresolved > 0 && fillable && (
+          <Button onClick={() => update(fillSuggested, { toast: 'Doporučené náhrady doplněné, zkontroluj je' })}>Doplnit doporučené náhrady</Button>
+        )}
+        {empty > 0 && <span className="text-muted">Bez surovin: {plural(empty, 'jídlo', 'jídla', 'jídel')}. Nejsou v nákupu a nehlídají se u nich alergeny.</span>}
         {unchecked.length > 0 && (
-          <span className="text-warn">
-            Vlastní omezení bez přiřazených surovin hlídej ručně: {unchecked.map((d) => d.name).join(', ')}
+          <span className="text-muted">
+            Ručně ohlídej: {unchecked.map((d) => d.name).join(', ')}
           </span>
         )}
       </div>
@@ -155,7 +169,7 @@ export function PlanScreen() {
           {plan.days.map((day, index) => (
             <DayRow
               key={day.id} day={day} index={index} dragged={dragged}
-              onOpen={setOpenMeal} onParties={() => setPartiesOf(day.id)} onAdd={(course) => setPicker({ dayId: day.id, course })}
+              onOpen={setOpenMeal} onNote={() => setNoteOf(day.id)} onParties={() => setPartiesOf(day.id)} onAdd={(course) => setPicker({ dayId: day.id, course })}
             />
           ))}
         </ol>
@@ -170,6 +184,8 @@ export function PlanScreen() {
 
       {openMeal && <MealDialog key={openMeal} mealId={openMeal} onClose={() => setOpenMeal(null)} />}
       {partiesOf && <DayPartiesDialog key={partiesOf} dayId={partiesOf} onClose={() => setPartiesOf(null)} />}
+      {noteOf && <DayNoteDialog key={noteOf} dayId={noteOf} onClose={() => setNoteOf(null)} />}
+      {importing && <ImportMenuDialog onClose={() => setImporting(false)} />}
       {picker && (
         <RecipePicker
           day={plan.days.find((d) => d.id === picker.dayId)!}
@@ -185,8 +201,9 @@ export function PlanScreen() {
   );
 }
 
-function DayRow({ day, index, dragged, onOpen, onParties, onAdd }: {
-  day: Day; index: number; dragged: DragData | null; onOpen: (id: string) => void; onParties: () => void; onAdd: (course: CourseId) => void;
+function DayRow({ day, index, dragged, onOpen, onNote, onParties, onAdd }: {
+  day: Day; index: number; dragged: DragData | null; onOpen: (id: string) => void;
+  onNote: () => void; onParties: () => void; onAdd: (course: CourseId) => void;
 }) {
   const { state, ctx, update } = useStore();
   const { days, startDate } = state.plan;
@@ -200,13 +217,13 @@ function DayRow({ day, index, dragged, onOpen, onParties, onAdd }: {
   return (
     <li
       ref={drop.setNodeRef}
-      className={`relative rounded-lg border bg-line lg:grid lg:grid-cols-[9.5rem_repeat(5,minmax(0,1fr))] lg:gap-px print:grid print:break-inside-avoid print:grid-cols-[6rem_repeat(5,minmax(0,1fr))] ${
+      className={`relative overflow-hidden rounded-lg border bg-line lg:grid lg:grid-cols-[9.5rem_repeat(5,minmax(0,1fr))] lg:gap-px print:grid print:break-inside-avoid print:grid-cols-[6rem_repeat(5,minmax(0,1fr))] ${
         isTarget ? 'border-forest ring-3 ring-forest/40' : 'border-line'
       } ${drag.isDragging ? 'opacity-40' : ''}`}
     >
       <div
         ref={drag.setNodeRef} {...drag.listeners}
-        className="flex cursor-grab touch-manipulation flex-wrap items-center gap-x-2 rounded-t-lg bg-leaf p-2 lg:flex-col lg:items-start lg:rounded-l-lg lg:rounded-tr-none print:bg-white"
+        className="flex cursor-grab touch-manipulation flex-wrap items-center gap-x-2 bg-leaf p-2 lg:flex-col lg:items-start print:bg-white"
       >
         <div className="flex items-center gap-1">
           <button
@@ -235,6 +252,10 @@ function DayRow({ day, index, dragged, onOpen, onParties, onAdd }: {
           type="button" onClick={onParties} aria-label={`Skupiny: ${name}`}
           className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-forest hover:bg-white lg:mt-1 print:hidden"
         ><Users size={15} aria-hidden />{day.parties.length ? 'Upravit skupiny' : 'Rozdělit tábor'}</button>
+        <button
+          type="button" onClick={onNote} aria-label={`Poznámka a nákup: ${name}`}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-forest hover:bg-white print:hidden"
+        ><NotebookPen size={15} aria-hidden />Poznámka</button>
         <div className="ml-auto flex lg:mt-auto lg:ml-0 lg:grid lg:grid-cols-4 print:hidden">
           <IconButton label={`Posunout ${name} výš`} className="size-8" disabled={index === 0}
             onClick={() => update((s) => moveDay(s, day.id, index - 1))}><ArrowUp size={16} /></IconButton>
@@ -246,18 +267,24 @@ function DayRow({ day, index, dragged, onOpen, onParties, onAdd }: {
             onClick={() => update((s) => removeDay(s, day.id), { toast: `${index + 1}. den smazán` })}><Trash2 size={16} /></IconButton>
         </div>
       </div>
-      {COURSES.map((course, i) => (
+      {COURSES.map((course) => (
         <Slot
           key={course.id} day={day} course={course.id} courseName={course.name} dayName={name}
-          last={i === COURSES.length - 1} dragging={dragged?.type === 'meal'} onOpen={onOpen} onAdd={() => onAdd(course.id)}
+          dragging={dragged?.type === 'meal'} onOpen={onOpen} onAdd={() => onAdd(course.id)}
         />
       ))}
+      {(day.note || day.shoppingDay) && (
+        <button type="button" onClick={onNote} aria-label={`Upravit poznámku: ${name}`} className="mt-px flex w-full flex-wrap gap-x-5 gap-y-0.5 bg-white px-3 py-2 text-left text-sm text-muted hover:bg-leaf lg:col-span-6 lg:mt-0 print:col-span-6 print:py-0.5">
+          {day.shoppingDay && <span className="inline-flex items-center gap-1.5 font-semibold text-forest"><ShoppingCart size={15} aria-hidden />Nákup</span>}
+          {day.note.split('\n').filter(Boolean).map((line, i) => <span key={i}>{line}</span>)}
+        </button>
+      )}
     </li>
   );
 }
 
-function Slot({ day, course, courseName, dayName, last, dragging, onOpen, onAdd }: {
-  day: Day; course: CourseId; courseName: string; dayName: string; last: boolean; dragging: boolean;
+function Slot({ day, course, courseName, dayName, dragging, onOpen, onAdd }: {
+  day: Day; course: CourseId; courseName: string; dayName: string; dragging: boolean;
   onOpen: (id: string) => void; onAdd: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
@@ -268,9 +295,7 @@ function Slot({ day, course, courseName, dayName, last, dragging, onOpen, onAdd 
   return (
     <section
       ref={setNodeRef} data-course={course} aria-label={`${courseName}, ${dayName}`}
-      className={`mt-px flex min-h-14 gap-2 p-2 lg:mt-0 lg:min-h-32 lg:flex-col ${isOver ? 'bg-leaf' : 'bg-white'} ${
-        last ? 'rounded-b-lg lg:rounded-r-lg lg:rounded-bl-none' : ''
-      } print:min-h-0`}
+      className={`mt-px flex min-h-14 gap-2 p-2 lg:mt-0 lg:min-h-32 lg:flex-col ${isOver ? 'bg-leaf' : 'bg-white'} print:min-h-0`}
     >
       <h3 className="w-22 shrink-0 self-start rounded border border-(--course-line) bg-(--course) px-1.5 py-1.5 text-sm leading-tight lg:sr-only print:sr-only">{courseName}</h3>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -299,7 +324,8 @@ function MealCard({ meal, day, onOpen }: { meal: PlannedMeal; day: Day; onOpen: 
   const open = conflicts.filter((c) => !c.resolved);
   const severe = open.some((c) => c.severity === 'zavazna');
   const names = [...new Set(open.map((c) => c.diner.name))];
-  const recipeName = ctx.recipes.get(meal.recipeId)?.name ?? 'Neznámý recept';
+  const recipe = ctx.recipes.get(meal.recipeId);
+  const recipeName = recipe?.name ?? 'Neznámý recept';
   const swapping = drop.isOver && !drag.isDragging;
 
   return (
@@ -312,7 +338,7 @@ function MealCard({ meal, day, onOpen }: { meal: PlannedMeal; day: Day; onOpen: 
       } ${drag.isDragging ? 'opacity-40' : ''} print:border-0 print:bg-white`}
     >
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 rounded-md py-1.5 pl-2.5 text-left text-sm print:p-0">
-        <span className="block leading-snug font-medium break-words">{recipeName}</span>
+        <span className="block leading-snug font-medium break-words">{recipeName}{recipe?.marks && <span className="ml-1 whitespace-nowrap">{recipe.marks}</span>}</span>
         <PartyTag day={day} partyId={meal.partyId} />
         {swapping ? (
           <span className="mt-0.5 block text-xs font-semibold text-forest">Prohodit jídla</span>
