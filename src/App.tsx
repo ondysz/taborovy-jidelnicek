@@ -1,8 +1,9 @@
 import { BookOpen, CalendarDays, Download, ShoppingCart, Undo2, Upload, Users, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { Button, IconButton } from './components/ui';
 import { downloadFile } from './lib/export';
 import { validateState } from './lib/validate';
+import { applyUpdate, subscribeUpdate, updateReady } from './pwa';
 import { DinersScreen } from './screens/DinersScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { RecipesScreen } from './screens/RecipesScreen';
@@ -20,6 +21,7 @@ export default function App() {
   const { state, update, undo, canUndo, toast, dismissToast, storageError } = useStore();
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('plan');
   const [importError, setImportError] = useState<string | null>(null);
+  const hasUpdate = useSyncExternalStore(subscribeUpdate, updateReady);
   const fileInput = useRef<HTMLInputElement>(null);
   const Screen = TABS.find((t) => t.id === tab)!.screen;
 
@@ -35,8 +37,8 @@ export default function App() {
 
   return (
     <div className="min-h-dvh pb-20 md:pb-8 print:pb-0">
-      <header className="bg-navy text-white print:hidden">
-        <div className="mx-auto flex max-w-7xl items-center gap-2 px-3 py-2 sm:px-6">
+      <header className="treeline bg-forest text-white print:hidden">
+        <div className="mx-auto flex max-w-7xl items-center gap-2 px-3 py-2.5 sm:px-6 md:pb-7">
           <input
             aria-label="Název tábora"
             className="min-w-0 flex-1 rounded-md bg-transparent px-2 py-1.5 text-lg font-bold hover:bg-white/10 md:max-w-60 md:flex-none"
@@ -52,7 +54,7 @@ export default function App() {
                 key={id} type="button" aria-current={tab === id ? 'page' : undefined}
                 onClick={() => { setTab(id); window.scrollTo(0, 0); }}
                 className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium md:min-h-10 md:flex-none md:flex-row md:gap-2 md:rounded-md md:px-3 md:text-sm ${
-                  tab === id ? 'bg-sky text-navy md:bg-white' : 'hover:bg-sky md:hover:bg-white/10'
+                  tab === id ? 'bg-leaf text-forest md:bg-white' : 'hover:bg-leaf md:hover:bg-white/10'
                 }`}
               >
                 <Icon size={18} aria-hidden />{name}
@@ -75,6 +77,15 @@ export default function App() {
           />
         </div>
       </header>
+
+      {hasUpdate && (
+        <div role="status" className="bg-leaf print:hidden">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm font-medium sm:px-6">
+            Je připravená nová verze aplikace. Data zůstanou.
+            <Button variant="primary" onClick={() => void applyUpdate(true)}>Aktualizovat</Button>
+          </div>
+        </div>
+      )}
 
       {(storageError || importError) && (
         <div role="alert" className="bg-danger-soft px-4 py-3 text-sm font-medium text-danger print:hidden">

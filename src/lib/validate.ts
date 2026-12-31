@@ -1,4 +1,4 @@
-import { ALLERGEN_IDS, CATEGORIES, COURSES, MAX_DAYS, SEVERITY_IDS } from '../constants';
+import { ALL, ALLERGEN_IDS, CATEGORIES, COURSES, MAX_DAYS, SEVERITY_IDS } from '../constants';
 import type { AppState } from '../types';
 
 function check(ok: unknown, message: string): asserts ok {
@@ -8,10 +8,27 @@ const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' &&
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
+/** Verze 1 neznala rozdělení dne na skupiny: všechna jídla byla pro všechny. */
+function migrate(raw: Record<string, any>): Record<string, any> {
+  if (raw.version !== 1 || !Array.isArray(raw.plan?.days)) return raw;
+  const days = raw.plan.days.map((day: any) => ({
+    ...day,
+    parties: [],
+    meals: Object.fromEntries(
+      Object.entries(day?.meals ?? {}).map(([course, meals]) => [
+        course,
+        Array.isArray(meals) ? meals.map((m) => ({ ...m, partyId: ALL })) : meals,
+      ]),
+    ),
+  }));
+  return { ...raw, version: 2, plan: { ...raw.plan, days } };
+}
+
 /** Kontrola načtených a importovaných dat. Neúplný soubor odmítneme celý. */
-export function validateState(raw: unknown): AppState {
-  check(isObj(raw), 'Soubor neobsahuje data jídelníčku.');
-  check(raw.version === 1, 'Neznámá verze dat.');
+export function validateState(input: unknown): AppState {
+  check(isObj(input), 'Soubor neobsahuje data jídelníčku.');
+  const raw = migrate(input);
+  check(raw.version === 2, 'Neznámá verze dat.');
   for (const key of ['groups', 'diners', 'ingredients', 'recipes'])
     check(Array.isArray(raw[key]), `V datech chybí část „${key}“.`);
   check(typeof raw.useCoefficients === 'boolean', 'Chybí nastavení koeficientů.');
@@ -64,13 +81,18 @@ export function validateState(raw: unknown): AppState {
   check(raw.plan.days.length >= 1 && raw.plan.days.length <= MAX_DAYS, `Jídelníček musí mít 1 až ${MAX_DAYS} dní.`);
   for (const day of raw.plan.days)
     check(
-      isObj(day) && isStr(day.id) && isObj(day.meals) &&
+      isObj(day) && isStr(day.id) && isObj(day.meals) && Array.isArray(day.parties) &&
+        day.parties.every(
+          (p: any) =>
+            isObj(p) && isStr(p.id) && isStr(p.name) && isObj(p.counts) &&
+            groupIds.every((g) => isNum(p.counts[g])) && Array.isArray(p.dinerIds),
+        ) &&
         courseIds.every(
           (c) =>
             Array.isArray(day.meals[c]) &&
             day.meals[c].every(
               (m: any) =>
-                isObj(m) && isStr(m.id) && recipeIds.has(m.recipeId) && Array.isArray(m.substitutions) &&
+                isObj(m) && isStr(m.id) && isStr(m.partyId) && recipeIds.has(m.recipeId) && Array.isArray(m.substitutions) &&
                 m.substitutions.every(
                   (s: any) =>
                     isObj(s) && isStr(s.dinerId) && isStr(s.ingredientId) &&

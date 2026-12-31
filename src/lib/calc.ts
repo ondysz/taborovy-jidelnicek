@@ -1,6 +1,6 @@
-import { CATEGORIES, COURSES, SEVERITY_IDS } from '../constants';
+import { ALL, CATEGORIES, COURSES, REST, SEVERITY_IDS } from '../constants';
 import type {
-  AppState, CategoryId, Day, Diner, GroupId, Ingredient, PlannedMeal, Recipe, Restriction, Severity, Substitution,
+  AppState, CategoryId, CourseId, Day, Diner, GroupId, Ingredient, PlannedMeal, Recipe, Restriction, Severity, Substitution,
 } from '../types';
 import { byName, roundForShopping } from './format';
 
@@ -22,16 +22,55 @@ export function coefficient(state: AppState, groupId: GroupId): number {
   return state.groups.find((g) => g.id === groupId)?.coefficient ?? 1;
 }
 
-/** Lidé a přepočtené porce. Strávníci s omezením se přičítají ke skupinám. */
-export function portionTotals(state: AppState) {
-  const groupPeople = state.groups.reduce((sum, g) => sum + g.count, 0);
-  const groupPortions = state.groups.reduce((sum, g) => sum + g.count * coefficient(state, g.id), 0);
-  const dinerPortions = state.diners.reduce((sum, d) => sum + coefficient(state, d.groupId), 0);
+type Parties = Pick<Day, 'parties'>;
+
+export interface Audience {
+  people: number;
+  diners: Diner[];
+  /** Porce lidí bez omezení. */
+  groupPortions: number;
+  portions: number;
+}
+
+const assigned = (day: Parties, groupId: GroupId) => day.parties.reduce((sum, p) => sum + p.counts[groupId], 0);
+
+/** Kdo jídlo jí. Neznámá skupina znamená všechny, ať se radši navaří víc než míň. */
+export function audience(state: AppState, day: Parties, partyId: string): Audience {
+  const party = day.parties.find((p) => p.id === partyId);
+  const rest = partyId === REST && day.parties.length > 0;
+  const counts = state.groups.map((g) => ({
+    id: g.id,
+    count: party ? party.counts[g.id] : rest ? Math.max(0, g.count - assigned(day, g.id)) : g.count,
+  }));
+  const diners = state.diners.filter((d) =>
+    party ? party.dinerIds.includes(d.id) : !rest || !day.parties.some((p) => p.dinerIds.includes(d.id)),
+  );
+  const groupPortions = counts.reduce((sum, c) => sum + c.count * coefficient(state, c.id), 0);
   return {
-    people: groupPeople + state.diners.length,
+    people: counts.reduce((sum, c) => sum + c.count, 0) + diners.length,
+    diners,
     groupPortions,
-    portions: groupPortions + dinerPortions,
+    portions: groupPortions + diners.reduce((sum, d) => sum + coefficient(state, d.groupId), 0),
   };
+}
+
+/** Celý tábor. Strávníci s omezením se přičítají ke skupinám porcí. */
+export const portionTotals = (state: AppState) => audience(state, { parties: [] }, ALL);
+
+export const partyName = (day: Parties, partyId: string) =>
+  partyId === REST ? 'V táboře' : day.parties.find((p) => p.id === partyId)?.name ?? 'Všichni';
+
+/** Skupiny porcí, ze kterých je na výletech víc lidí, než kolik jich v táboře je. */
+export const overAssigned = (state: AppState, day: Parties) =>
+  state.groups.filter((g) => assigned(day, g.id) > g.count);
+
+/** Části tábora, na které se v chodu zapomnělo. Prázdný chod se nehlásí. */
+export function uncoveredParties(state: AppState, day: Day, course: CourseId): string[] {
+  const meals = day.meals[course];
+  if (!day.parties.length || !meals.length || meals.some((m) => m.partyId === ALL)) return [];
+  return [REST, ...day.parties.map((p) => p.id)].filter(
+    (id) => !meals.some((m) => m.partyId === id) && audience(state, day, id).people > 0,
+  );
 }
 
 export const matchingRestrictions = (ing: Ingredient, diner: Diner): Restriction[] =>
@@ -59,14 +98,15 @@ export interface Conflict {
   resolved: boolean;
 }
 
-export function mealConflicts(ctx: Ctx, meal: Pick<PlannedMeal, 'recipeId' | 'substitutions'>): Conflict[] {
+export function mealConflicts(ctx: Ctx, meal: Omit<PlannedMeal, 'id'>, day: Parties): Conflict[] {
   const recipe = ctx.recipes.get(meal.recipeId);
   if (!recipe) return [];
+  const { diners } = audience(ctx.state, day, meal.partyId);
   const result: Conflict[] = [];
   for (const item of recipe.items) {
     const ingredient = ctx.ingredients.get(item.ingredientId);
     if (!ingredient) continue;
-    for (const diner of ctx.state.diners) {
+    for (const diner of diners) {
       const restrictions = matchingRestrictions(ingredient, diner);
       if (!restrictions.length) continue;
       const substitution = meal.substitutions.find(
@@ -92,13 +132,13 @@ function substitutionStatus(ctx: Ctx, diner: Diner, sub?: Substitution): Conflic
   return sub.ratio !== null && sub.ratio > 0 ? 'nahrazeno' : 'chybi-mnozstvi';
 }
 
-export const recipeConflicts = (ctx: Ctx, recipeId: string) =>
-  mealConflicts(ctx, { recipeId, substitutions: [] });
+export const recipeConflicts = (ctx: Ctx, recipeId: string, day: Parties, partyId: string) =>
+  mealConflicts(ctx, { recipeId, partyId, substitutions: [] }, day);
 
 export const dayMeals = (day: Day): PlannedMeal[] => COURSES.flatMap((c) => day.meals[c.id]);
 
 export const unresolvedInDay = (ctx: Ctx, day: Day): Conflict[] =>
-  dayMeals(day).flatMap((m) => mealConflicts(ctx, m).filter((c) => !c.resolved));
+  dayMeals(day).flatMap((m) => mealConflicts(ctx, m, day).filter((c) => !c.resolved));
 
 /** Vlastní omezení bez přiřazených surovin aplikace neumí sama pohlídat. */
 export const uncheckableDiners = (state: AppState): Diner[] =>
@@ -111,12 +151,12 @@ export interface Need {
   substituteAmount: number;
 }
 
-/** Suroviny na jedno jídlo pro všechny strávníky, včetně náhrad. */
-export function mealNeeds(ctx: Ctx, meal: PlannedMeal): Need[] {
+/** Suroviny na jedno jídlo pro ty, kdo ho jedí, včetně náhrad. */
+export function mealNeeds(ctx: Ctx, meal: PlannedMeal, day: Parties): Need[] {
   const recipe = ctx.recipes.get(meal.recipeId);
   if (!recipe) return [];
-  const { groupPortions } = portionTotals(ctx.state);
-  const conflicts = mealConflicts(ctx, meal);
+  const { groupPortions, diners } = audience(ctx.state, day, meal.partyId);
+  const conflicts = mealConflicts(ctx, meal, day);
   const needs = new Map<string, Need>();
   const add = (id: string, amount: number, isSubstitute: boolean) => {
     const ingredient = ctx.ingredients.get(id);
@@ -129,7 +169,7 @@ export function mealNeeds(ctx: Ctx, meal: PlannedMeal): Need[] {
 
   for (const item of recipe.items) {
     let portions = groupPortions;
-    for (const diner of ctx.state.diners) {
+    for (const diner of diners) {
       const coef = coefficient(ctx.state, diner.groupId);
       const sub = conflicts.find(
         (c) => c.diner.id === diner.id && c.ingredient.id === item.ingredientId,
@@ -160,8 +200,8 @@ export const rangeKey = (from: number, to: number) => `${from}-${to}`;
 export function shoppingList(ctx: Ctx, from: number, to: number): ShoppingList {
   const totals = new Map<string, Need>();
   const days = ctx.state.plan.days.slice(from, to + 1);
-  for (const meal of days.flatMap(dayMeals)) {
-    for (const need of mealNeeds(ctx, meal)) {
+  for (const { meal, day } of days.flatMap((d) => dayMeals(d).map((m) => ({ meal: m, day: d })))) {
+    for (const need of mealNeeds(ctx, meal, day)) {
       const total = totals.get(need.ingredient.id) ?? { ingredient: need.ingredient, amount: 0, substituteAmount: 0 };
       total.amount += need.amount;
       total.substituteAmount += need.substituteAmount;

@@ -2,6 +2,10 @@ import type { AllergenId, CategoryId, CourseId, Severity } from './types';
 
 export const MAX_DAYS = 14;
 
+/** Pevné hodnoty `PlannedMeal.partyId`. */
+export const ALL = 'vsichni';
+export const REST = 'tabor';
+
 export const COURSES: { id: CourseId; name: string }[] = [
   { id: 'snidane', name: 'Snídaně' },
   { id: 'svacina1', name: 'Dopolední svačina' },

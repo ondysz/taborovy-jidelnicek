@@ -46,14 +46,28 @@ export interface Substitution {
   ratio: number | null;
 }
 
+/** Část tábora, která jí v daný den zvlášť, třeba výlet. Kdo v žádné není, je „v táboře“. */
+export interface Party {
+  id: string;
+  name: string;
+  /** Počty lidí bez omezení, vybrané z `Group.count`. */
+  counts: Record<GroupId, number>;
+  /** Strávníci s omezením, kteří do skupiny patří. */
+  dinerIds: string[];
+}
+
 export interface PlannedMeal {
   id: string;
   recipeId: string;
+  /** 'vsichni', 'tabor' (kdo nikam neodjel), nebo id skupiny z `Day.parties`. */
+  partyId: string;
   substitutions: Substitution[];
 }
 
 export interface Day {
   id: string;
+  /** Prázdné = celý tábor jí společně. */
+  parties: Party[];
   /** Chod může mít víc jídel, třeba polévku a hlavní jídlo. */
   meals: Record<CourseId, PlannedMeal[]>;
 }
@@ -83,7 +97,7 @@ export interface Group {
 }
 
 export interface AppState {
-  version: 1;
+  version: 2;
   plan: { name: string; startDate: string | null; days: Day[] };
   groups: Group[];
   useCoefficients: boolean;

@@ -1,11 +1,12 @@
 import { Check, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { ALLERGENS, COURSES } from '../constants';
-import { matchingRestrictions, mealConflicts, mealNeeds, portionTotals, type Conflict } from '../lib/calc';
+import { audience, matchingRestrictions, mealConflicts, mealNeeds, type Conflict } from '../lib/calc';
 import { byName, formatAmount, formatNumber } from '../lib/format';
 import { allMeals, dayLabel, findMeal, moveMeal, removeMeal, swapMeals, updateMeal } from '../lib/plan';
 import { useStore } from '../store';
 import type { CourseId, Substitution } from '../types';
+import { PartySelect } from './DayPartiesDialog';
 import { Button, Dialog, NumberField, SeverityTag } from './ui';
 
 export function MealDialog({ mealId, onClose }: { mealId: string; onClose: () => void }) {
@@ -13,9 +14,9 @@ export function MealDialog({ mealId, onClose }: { mealId: string; onClose: () =>
   const location = findMeal(state, mealId);
   const recipe = location && ctx.recipes.get(location.meal.recipeId);
   if (!location || !recipe) return null;
-  const { meal } = location;
-  const conflicts = mealConflicts(ctx, meal);
-  const needs = mealNeeds(ctx, meal).sort((a, b) => byName(a.ingredient, b.ingredient));
+  const { meal, day } = location;
+  const conflicts = mealConflicts(ctx, meal, day);
+  const needs = mealNeeds(ctx, meal, day).sort((a, b) => byName(a.ingredient, b.ingredient));
   const course = COURSES.find((c) => c.id === location.course)!;
   const others = allMeals(state).filter((l) => l.meal.recipeId === recipe.id && l.meal.id !== mealId);
 
@@ -54,6 +55,11 @@ export function MealDialog({ mealId, onClose }: { mealId: string; onClose: () =>
       }
     >
       <p className="text-sm text-muted">{dayLabel(state, location.dayIndex)}, {course.name}</p>
+      {day.parties.length > 0 && (
+        <div className="mt-3 max-w-xs">
+          <PartySelect day={day} value={meal.partyId} onChange={(partyId) => update((s) => updateMeal(s, mealId, (m) => ({ ...m, partyId })))} />
+        </div>
+      )}
       {recipe.note && <p className="mt-2 text-sm">{recipe.note}</p>}
 
       <section className="mt-5">
@@ -79,7 +85,7 @@ export function MealDialog({ mealId, onClose }: { mealId: string; onClose: () =>
       </section>
 
       <section className="mt-6">
-        <h3 className="font-semibold">Suroviny na {formatNumber(portionTotals(state).portions, 1)} porce</h3>
+        <h3 className="font-semibold">Suroviny na {formatNumber(audience(state, day, meal.partyId).portions, 1)} porce</h3>
         <table className="mt-2 w-full text-sm">
           <thead className="text-left text-muted">
             <tr><th className="py-1 font-medium">Surovina</th><th className="py-1 text-right font-medium">Na 1 porci</th><th className="py-1 text-right font-medium">Celkem</th></tr>

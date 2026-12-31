@@ -4,10 +4,10 @@ import { SEVERITIES } from '../constants';
 import type { Severity } from '../types';
 
 const VARIANTS = {
-  primary: 'bg-navy text-white hover:bg-navy-dark disabled:bg-[#8a9ab0]',
-  secondary: 'border border-[#8a9ab0] bg-white hover:bg-sky disabled:text-[#8a9ab0] disabled:hover:bg-white',
-  ghost: 'text-navy hover:bg-sky disabled:text-[#8a9ab0] disabled:hover:bg-transparent',
-  danger: 'text-danger hover:bg-danger-soft disabled:text-[#8a9ab0] disabled:hover:bg-transparent',
+  primary: 'bg-forest text-white hover:bg-forest-dark disabled:bg-[#86998a]',
+  secondary: 'border border-[#86998a] bg-white hover:bg-leaf disabled:text-[#86998a] disabled:hover:bg-white',
+  ghost: 'text-forest hover:bg-leaf disabled:text-[#86998a] disabled:hover:bg-transparent',
+  danger: 'text-danger hover:bg-danger-soft disabled:text-[#86998a] disabled:hover:bg-transparent',
 };
 
 export function Button({
@@ -28,7 +28,7 @@ export function IconButton({
   return (
     <button
       type="button" aria-label={label} title={label}
-      className={`grid size-10 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-sky hover:text-ink disabled:opacity-40 ${className}`}
+      className={`grid size-10 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-leaf hover:text-ink disabled:opacity-40 ${className}`}
       {...props}
     />
   );
@@ -98,7 +98,7 @@ export function NumberField({
 }
 
 const SEVERITY_STYLE: Record<Severity, string> = {
-  mirna: 'bg-sky text-navy',
+  mirna: 'bg-leaf text-forest',
   stredni: 'bg-warn-soft text-warn',
   zavazna: 'bg-danger-soft text-danger',
 };

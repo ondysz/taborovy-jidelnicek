@@ -62,12 +62,12 @@ export function ShoppingScreen() {
         <div className="gap-6 md:columns-2 xl:columns-3 print:columns-2">
           {list.sections.map((s) => (
             <section key={s.category} className="mb-6 break-inside-avoid">
-              <h2 className="mb-1 border-b-2 border-navy pb-1 font-semibold">{s.name}</h2>
+              <h2 className="mb-1 border-b-2 border-forest pb-1 font-semibold">{s.name}</h2>
               <ul>
                 {s.lines.map((l) => (
                   <li key={l.ingredient.id} className="border-b border-line">
-                    <label className="flex min-h-11 cursor-pointer items-center gap-3 px-1 py-1.5 hover:bg-sky print:min-h-0">
-                      <input type="checkbox" className="size-5 shrink-0 accent-navy" checked={l.status === 'koupeno'} onChange={() => toggle(l)} />
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 px-1 py-1.5 hover:bg-leaf print:min-h-0">
+                      <input type="checkbox" className="size-5 shrink-0 accent-forest" checked={l.status === 'koupeno'} onChange={() => toggle(l)} />
                       <span className={`min-w-0 flex-1 ${l.status === 'koupeno' ? 'text-muted line-through' : ''}`}>
                         {l.ingredient.name}
                         {l.substituteAmount > 0 && (
@@ -86,7 +86,7 @@ export function ShoppingScreen() {
           ))}
         </div>
       ) : (
-        <p className="rounded-lg border border-dashed border-[#a9b6c8] p-8 text-center text-muted">V těchto dnech zatím není žádné jídlo.</p>
+        <p className="rounded-lg border border-dashed border-[#a3b8a4] p-8 text-center text-muted">V těchto dnech zatím není žádné jídlo.</p>
       )}
     </>
   );

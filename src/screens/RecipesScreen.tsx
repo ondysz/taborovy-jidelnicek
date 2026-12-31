@@ -30,14 +30,14 @@ export function RecipesScreen() {
   const match = (x: { name: string }) => normalize(x.name).includes(normalize(query));
   const recipes = state.recipes.filter(match).sort(byName);
   const ingredients = state.ingredients.filter(match).sort(byName);
-  const row = 'w-full px-4 py-3 text-left hover:bg-sky';
+  const row = 'w-full px-4 py-3 text-left hover:bg-leaf';
 
   return (
     <>
       <PageHeader title={view === 'recipes' ? 'Recepty' : 'Suroviny'}>
-        <div role="group" aria-label="Zobrazení" className="flex rounded-md border border-[#8a9ab0] bg-white p-0.5">
+        <div role="group" aria-label="Zobrazení" className="flex rounded-md border border-[#86998a] bg-white p-0.5">
           {([['recipes', 'Recepty'], ['ingredients', 'Suroviny']] as const).map(([id, name]) => (
-            <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`min-h-9 rounded px-3 text-sm font-medium ${view === id ? 'bg-navy text-white' : 'hover:bg-sky'}`}>{name}</button>
+            <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`min-h-9 rounded px-3 text-sm font-medium ${view === id ? 'bg-forest text-white' : 'hover:bg-leaf'}`}>{name}</button>
           ))}
         </div>
         <input type="search" className="field w-44" placeholder="Hledat" aria-label="Hledat" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -119,7 +119,7 @@ function RecipeDialog({ initial, onClose }: { initial: Recipe; onClose: () => vo
           <div className="flex flex-wrap gap-x-4">
             {COURSES.map((c) => (
               <label key={c.id} className="flex min-h-9 items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-navy" checked={r.courses.includes(c.id)}
+                <input type="checkbox" className="size-4 accent-forest" checked={r.courses.includes(c.id)}
                   onChange={(e) => setR({ ...r, courses: e.target.checked ? [...r.courses, c.id] : r.courses.filter((x) => x !== c.id) })} />{c.name}
               </label>
             ))}
@@ -196,7 +196,7 @@ function IngredientDialog({ initial, onClose, onSaved }: { initial: Ingredient; 
           <select className="field" value={i.category} onChange={(e) => setI({ ...i, category: e.target.value as CategoryId })}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         </label>
         <label><span className="label">Jednotka</span>
-          <select className="field disabled:bg-enamel" disabled={used} value={i.unit} onChange={(e) => setI({ ...i, unit: e.target.value as Unit })}>
+          <select className="field disabled:bg-mist" disabled={used} value={i.unit} onChange={(e) => setI({ ...i, unit: e.target.value as Unit })}>
             <option value="g">gramy</option><option value="ml">mililitry</option><option value="ks">kusy</option>
           </select>
           {used && <span className="text-sm text-muted">Surovina se používá, jednotku už nejde změnit.</span>}
@@ -206,7 +206,7 @@ function IngredientDialog({ initial, onClose, onSaved }: { initial: Ingredient; 
         <div className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
           {ALLERGEN_IDS.map((a: AllergenId) => (
             <label key={a} className="flex min-h-9 items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4 accent-navy" checked={i.allergens.includes(a)} onChange={(e) => setI({ ...i, allergens: toggle(i.allergens, a, e.target.checked) })} />{ALLERGENS[a]}
+              <input type="checkbox" className="size-4 accent-forest" checked={i.allergens.includes(a)} onChange={(e) => setI({ ...i, allergens: toggle(i.allergens, a, e.target.checked) })} />{ALLERGENS[a]}
             </label>
           ))}
         </div>
@@ -219,7 +219,7 @@ function IngredientDialog({ initial, onClose, onSaved }: { initial: Ingredient; 
       </label>
       <div className="mt-2 flex flex-wrap gap-2">
         {i.substitutes.map((id) => (
-          <Button key={id} className="bg-sky" aria-label={`Odebrat ${ctx.ingredients.get(id)?.name}`} onClick={() => setI({ ...i, substitutes: i.substitutes.filter((x) => x !== id) })}>
+          <Button key={id} className="bg-leaf" aria-label={`Odebrat ${ctx.ingredients.get(id)?.name}`} onClick={() => setI({ ...i, substitutes: i.substitutes.filter((x) => x !== id) })}>
             {ctx.ingredients.get(id)?.name}<span aria-hidden>×</span>
           </Button>
         ))}

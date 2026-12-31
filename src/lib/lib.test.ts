@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createSeed } from '../data/seed';
 import type { AppState } from '../types';
-import { makeCtx, mealConflicts, mealNeeds, portionTotals, shoppingList } from './calc';
+import { audience, makeCtx, mealConflicts, mealNeeds, portionTotals, shoppingList, uncoveredParties } from './calc';
 import { formatAmount, plural } from './format';
-import { allMeals, duplicateDay, findMeal, moveDay, moveMeal, removeDay, setDayCount, swapMeals, updateMeal } from './plan';
+import { allMeals, duplicateDay, findMeal, moveDay, moveMeal, removeDay, setDayCount, setParties, swapMeals, updateMeal } from './plan';
 import { validateState } from './validate';
 
 const need = (s: AppState, mealId: string, ing: string) =>
-  mealNeeds(makeCtx(s), findMeal(s, mealId)!.meal).find((n) => n.ingredient.id === ing)?.amount ?? 0;
+  mealNeeds(makeCtx(s), findMeal(s, mealId)!.meal, findMeal(s, mealId)!.day).find((n) => n.ingredient.id === ing)?.amount ?? 0;
 const mealOf = (s: AppState, day: number, recipeId: string) =>
   allMeals(s).find((l) => l.dayIndex === day && l.meal.recipeId === recipeId)!.meal;
 const line = (s: AppState, from: number, to: number, ing: string) =>
@@ -50,7 +50,7 @@ describe('porce a suroviny', () => {
 describe('varování', () => {
   it('najde alergeny i vlastní omezení', () => {
     const s = createSeed();
-    const c = mealConflicts(makeCtx(s), mealOf(s, 2, 'palacinky'));
+    const c = mealConflicts(makeCtx(s), mealOf(s, 2, 'palacinky'), s.plan.days[2]);
     expect(c.map((x) => `${x.diner.id}:${x.ingredient.id}`).sort()).toEqual(['anicka:mouka', 'matej:mleko', 'tomas:marmelada']);
     expect(c.every((x) => !x.resolved)).toBe(true);
   });
@@ -59,7 +59,7 @@ describe('varování', () => {
     const s = createSeed();
     const m = mealOf(s, 2, 'palacinky');
     const status = (substituteId: string, ratio: number | null) =>
-      mealConflicts(makeCtx(s), { ...m, substitutions: [{ dinerId: 'matej', ingredientId: 'mleko', substituteId, ratio }] })
+      mealConflicts(makeCtx(s), { ...m, substitutions: [{ dinerId: 'matej', ingredientId: 'mleko', substituteId, ratio }] }, s.plan.days[2])
         .find((x) => x.diner.id === 'matej')!.status;
     expect(status('jogurt', 1)).toBe('nahrada-nevhodna');
     expect(status('mleko-bl', null)).toBe('chybi-mnozstvi');
@@ -128,4 +128,51 @@ it('formátuje česky', () => {
   expect(formatAmount(2500, 'g')).toBe('2,5 kg');
   expect(formatAmount(80, 'ml')).toBe('80 ml');
   expect([1, 3, 5].map((n) => plural(n, 'den', 'dny', 'dní'))).toEqual(['1 den', '3 dny', '5 dní']);
+});
+
+describe('skupiny v jednom dni', () => {
+  it('rozdělí porce, alergiky i suroviny', () => {
+    const s = createSeed();
+    const day = s.plan.days[3];
+    const trip = audience(s, day, 'vylet');
+    const camp = audience(s, day, 'tabor');
+    expect([trip.people, camp.people]).toEqual([16, 19]);
+    // Výlet: 12×0,8 + 2×1,2 + 2×0,8 = 13,6
+    expect(trip.portions).toBeCloseTo(13.6);
+    expect(trip.portions + camp.portions).toBeCloseTo(portionTotals(s).portions);
+    expect(need(s, mealOf(s, 3, 'balicek').id, 'sunka')).toBeCloseTo(40 * 13.6);
+    // Matěj je na výletě, špagety v táboře ho neohrozí
+    expect(mealConflicts(makeCtx(s), mealOf(s, 3, 'bolonske'), day).map((c) => c.diner.id)).toEqual(['anicka']);
+  });
+
+  it('pozná skupinu bez jídla', () => {
+    const s = createSeed();
+    expect(uncoveredParties(s, s.plan.days[3], 'obed')).toEqual([]);
+    const gone = updateMeal(s, mealOf(s, 3, 'balicek').id, (m) => ({ ...m, partyId: 'tabor' }));
+    expect(uncoveredParties(gone, gone.plan.days[3], 'obed')).toEqual(['vylet']);
+    expect(uncoveredParties(s, s.plan.days[3], 'vecere')).toEqual([]);
+  });
+
+  it('při přesunu jinam a zrušení skupiny nenechá jídlo bez strávníků', () => {
+    const s = createSeed();
+    const id = mealOf(s, 3, 'balicek').id;
+    expect(findMeal(moveMeal(s, id, 'den-1', 'obed'), id)!.meal.partyId).toBe('vsichni');
+    expect(findMeal(duplicateDay(s, 'den-4'), id)!.meal.partyId).toBe('vylet');
+    expect(duplicateDay(s, 'den-4').plan.days[4].meals.obed[1].partyId).toBe('vylet');
+    expect(findMeal(setParties(s, 'den-4', []), id)!.meal.partyId).toBe('vsichni');
+    const other = { id: 'jina', name: 'Jiná', counts: { standard: 0, dite: 1, vedouci: 0 }, dinerIds: [] };
+    expect(findMeal(setParties(s, 'den-4', [other]), id)!.meal.partyId).toBe('tabor');
+  });
+
+  it('převede data z verze bez skupin', () => {
+    const old = JSON.parse(JSON.stringify(createSeed()));
+    old.version = 1;
+    for (const d of old.plan.days) {
+      delete d.parties;
+      for (const m of Object.values(d.meals).flat() as any[]) delete m.partyId;
+    }
+    const s = validateState(old);
+    expect(s.version).toBe(2);
+    expect(allMeals(s).every((l) => l.meal.partyId === 'vsichni' && l.day.parties.length === 0)).toBe(true);
+  });
 });

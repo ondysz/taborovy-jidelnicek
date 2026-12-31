@@ -45,7 +45,7 @@ export function DinersScreen() {
             </tbody>
           </table>
           <label className="mt-3 flex min-h-10 items-center gap-2 text-sm font-medium">
-            <input type="checkbox" className="size-4 accent-navy" checked={state.useCoefficients} onChange={(e) => update((s) => ({ ...s, useCoefficients: e.target.checked }))} />
+            <input type="checkbox" className="size-4 accent-forest" checked={state.useCoefficients} onChange={(e) => update((s) => ({ ...s, useCoefficients: e.target.checked }))} />
             Počítat s koeficienty dětí a vedoucích
           </label>
           <p className="mt-3 border-t border-line pt-3">
@@ -84,7 +84,7 @@ export function DinersScreen() {
               ))}
             </ul>
           ) : (
-            <p className="rounded-lg border border-dashed border-[#a9b6c8] p-8 text-center text-muted">Zatím nikdo. Přidej strávníka a jídelníček ho začne hlídat.</p>
+            <p className="rounded-lg border border-dashed border-[#a3b8a4] p-8 text-center text-muted">Zatím nikdo. Přidej strávníka a jídelníček ho začne hlídat.</p>
           )}
         </section>
       </div>
@@ -151,7 +151,7 @@ function DinerDialog({ initial, onClose }: { initial: Diner; onClose: () => void
                 </label>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {r.ingredientIds.map((i) => (
-                    <Button key={i} className="bg-sky" aria-label={`Odebrat ${ctx.ingredients.get(i)?.name}`} onClick={() => setR(r.id, { ingredientIds: r.ingredientIds.filter((x) => x !== i) })}>
+                    <Button key={i} className="bg-leaf" aria-label={`Odebrat ${ctx.ingredients.get(i)?.name}`} onClick={() => setR(r.id, { ingredientIds: r.ingredientIds.filter((x) => x !== i) })}>
                       {ctx.ingredients.get(i)?.name}<span aria-hidden>×</span>
                     </Button>
                   ))}

@@ -23,7 +23,8 @@ Celý stav je jeden JSON objekt `AppState`, viz [src/types.ts](src/types.ts). Uk
 | Typ | Co drží |
 | --- | --- |
 | `Day` | jeden den, pro každý z pěti chodů seznam `PlannedMeal` |
-| `PlannedMeal` | odkaz na recept a náhrady platné jen pro toto jídlo |
+| `Party` | skupina, která v daný den jí zvlášť (výlet): počty lidí a jmenovitě strávníci s omezením |
+| `PlannedMeal` | odkaz na recept, pro koho je (všichni, v táboře, skupina) a náhrady platné jen pro toto jídlo |
 | `Substitution` | strávník + původní surovina → náhrada (nebo vynechat) a poměr množství |
 | `Recipe` | suroviny s množstvím na 1 standardní porci |
 | `Ingredient` | jednotka, kategorie nákupu, alergeny, doporučené náhrady |
@@ -33,6 +34,7 @@ Celý stav je jeden JSON objekt `AppState`, viz [src/types.ts](src/types.ts). Uk
 ## Pravidla výpočtu
 
 - Porce = součet (počet × koeficient) skupin + každý strávník ze seznamu omezení navíc.
+- Jídlo pro skupinu se počítá jen pro její lidi a hlídá jen jejich alergie. Kdo není v žádné skupině, je „v táboře“.
 - Strávník s náhradou se odečte od původní suroviny a přičte k náhradní.
 - Dokud náhrada chybí, počítá se strávník do původní suroviny a varování svítí i v nákupu.
 - Náhrada, která sama obsahuje strávníkův alergen, varování nezruší.
@@ -46,6 +48,7 @@ Celý stav je jeden JSON objekt `AppState`, viz [src/types.ts](src/types.ts). Uk
 | --- | --- |
 | Jídelníček, přetahování | [src/screens/PlanScreen.tsx](src/screens/PlanScreen.tsx) |
 | Detail jídla, náhrady, suroviny | [src/components/MealDialog.tsx](src/components/MealDialog.tsx) |
+| Rozdělení dne na skupiny | [src/components/DayPartiesDialog.tsx](src/components/DayPartiesDialog.tsx) |
 | Strávníci a porce | [src/screens/DinersScreen.tsx](src/screens/DinersScreen.tsx) |
 | Recepty a suroviny | [src/screens/RecipesScreen.tsx](src/screens/RecipesScreen.tsx) |
 | Nákup, tisk, CSV | [src/screens/ShoppingScreen.tsx](src/screens/ShoppingScreen.tsx) |

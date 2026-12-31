@@ -70,12 +70,13 @@ const recipes: Recipe[] = [
   recipe('kure-ryze', 'Kuře na smetaně s rýží', ['obed'], { kureci: 120, smetana: 60, ryze: 80, cibule: 20, mouka: 8, olej: 8 }),
   recipe('brambory-kase', 'Bramborová kaše s kuřetem', ['obed', 'vecere'], { brambory: 280, kureci: 110, mleko: 50, maslo: 12, okurka: 50, olej: 8 }),
   recipe('palacinky', 'Palačinky s marmeládou', ['obed', 'vecere'], { mouka: 70, mleko: 160, vejce: 0.6, marmelada: 40, cukr: 5, olej: 10 }),
+  recipe('balicek', 'Balíček na výlet', ['obed', 'svacina1', 'svacina2'], { rohlik: 2, maslo: 15, sunka: 40, syr: 30, banan: 1 }),
   recipe('burty', 'Buřty u ohně', ['vecere'], { burty: 2, chleb: 120, horcice: 20, rajce: 60 }),
 ];
 
 let n = 0;
-const meal = (recipeId: string, substitutions: PlannedMeal['substitutions'] = []): PlannedMeal =>
-  ({ id: `jidlo-${++n}`, recipeId, substitutions });
+const meal = (recipeId: string, substitutions: PlannedMeal['substitutions'] = [], partyId = 'vsichni'): PlannedMeal =>
+  ({ id: `jidlo-${++n}`, recipeId, partyId, substitutions });
 const sub = (dinerId: string, ingredientId: string, substituteId: string | null, ratio: number | null = 1) =>
   ({ dinerId, ingredientId, substituteId, ratio });
 
@@ -83,36 +84,41 @@ const sub = (dinerId: string, ingredientId: string, substituteId: string | null,
 export function createSeed(): AppState {
   n = 0;
   return {
-    version: 1,
+    version: 2,
     plan: {
       name: 'Letní tábor',
       startDate: '2027-07-03',
       days: [
-        { id: 'den-1', meals: {
+        { id: 'den-1', parties: [], meals: {
           snidane: [meal('chleb-marmelada', [sub('anicka', 'chleb', 'chleb-bl'), sub('matej', 'maslo', 'margarin'), sub('tomas', 'marmelada', 'med')])],
           svacina1: [meal('ovoce')],
           obed: [meal('cockova'), meal('bolonske', [sub('anicka', 'spagety', 'spagety-bl')])],
           svacina2: [meal('zelenina-dip', [sub('matej', 'jogurt', 'jogurt-bl')])],
           vecere: [meal('burty', [sub('anicka', 'chleb', 'chleb-bl')])],
         } },
-        { id: 'den-2', meals: {
+        { id: 'den-2', parties: [], meals: {
           snidane: [meal('rohlik-krem')],
           svacina1: [meal('banan-sv')],
           obed: [meal('kure-ryze', [sub('matej', 'smetana', 'smetana-bl')])],
           svacina2: [meal('rohlik-sunka')],
           vecere: [meal('cockova')],
         } },
-        { id: 'den-3', meals: {
+        { id: 'den-3', parties: [], meals: {
           snidane: [meal('musli-jogurt')],
           svacina1: [meal('zelenina-dip')],
           obed: [meal('brambory-kase')],
           svacina2: [meal('ovoce')],
           vecere: [meal('palacinky')],
         } },
-        { id: 'den-4', meals: {
+        { id: 'den-4', parties: [
+          { id: 'vylet', name: 'Výlet', counts: { standard: 0, dite: 12, vedouci: 2 }, dinerIds: ['matej', 'eliska'] },
+        ], meals: {
           snidane: [meal('michana-vejce')],
           svacina1: [meal('ovoce')],
-          obed: [meal('bolonske')],
+          obed: [
+            meal('bolonske', [], 'tabor'),
+            meal('balicek', [sub('matej', 'maslo', 'margarin'), sub('matej', 'syr', 'syr-bl')], 'vylet'),
+          ],
           svacina2: [],
           vecere: [],
         } },

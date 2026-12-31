@@ -2,13 +2,14 @@ import {
   closestCenter, DndContext, DragOverlay, KeyboardSensor, MouseSensor, pointerWithin, rectIntersection,
   TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection,
 } from '@dnd-kit/core';
-import { ArrowDown, ArrowUp, Check, Copy, GripVertical, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, GripVertical, Plus, Trash2, TriangleAlert, Users } from 'lucide-react';
 import { useState } from 'react';
+import { DayPartiesDialog, PartyTag } from '../components/DayPartiesDialog';
 import { MealDialog } from '../components/MealDialog';
 import { RecipePicker } from '../components/RecipePicker';
 import { IconButton, PageHeader } from '../components/ui';
-import { COURSES, MAX_DAYS } from '../constants';
-import { mealConflicts, portionTotals, uncheckableDiners, unresolvedInDay } from '../lib/calc';
+import { COURSES, MAX_DAYS, REST } from '../constants';
+import { mealConflicts, overAssigned, partyName, portionTotals, uncheckableDiners, uncoveredParties, unresolvedInDay } from '../lib/calc';
 import { formatDay, formatNumber, plural } from '../lib/format';
 import {
   addMeal, allMeals, dayLabel, duplicateDay, moveDay, moveMeal, removeDay, setDayCount, swapMeals,
@@ -41,6 +42,7 @@ export function PlanScreen() {
   const { state, ctx, update } = useStore();
   const { plan } = state;
   const [openMeal, setOpenMeal] = useState<string | null>(null);
+  const [partiesOf, setPartiesOf] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ dayId: string; course: CourseId } | null>(null);
   const [dragged, setDragged] = useState<DragData | null>(null);
   const sensors = useSensors(
@@ -53,7 +55,7 @@ export function PlanScreen() {
   const unchecked = uncheckableDiners(state);
 
   const firstUnresolved = () => {
-    const hit = allMeals(state).find((l) => mealConflicts(ctx, l.meal).some((c) => !c.resolved));
+    const hit = allMeals(state).find((l) => mealConflicts(ctx, l.meal, l.day).some((c) => !c.resolved));
     if (hit) setOpenMeal(hit.meal.id);
   };
 
@@ -151,13 +153,13 @@ export function PlanScreen() {
           {plan.days.map((day, index) => (
             <DayRow
               key={day.id} day={day} index={index} dragged={dragged}
-              onOpen={setOpenMeal} onAdd={(course) => setPicker({ dayId: day.id, course })}
+              onOpen={setOpenMeal} onParties={() => setPartiesOf(day.id)} onAdd={(course) => setPicker({ dayId: day.id, course })}
             />
           ))}
         </ol>
         <DragOverlay dropAnimation={null}>
           {dragged && (
-            <div className="w-fit max-w-64 rotate-2 rounded-md border-2 border-navy bg-white px-3 py-2 text-sm font-semibold shadow-xl">
+            <div className="w-fit max-w-64 rotate-2 rounded-md border-2 border-forest bg-white px-3 py-2 text-sm font-semibold shadow-xl">
               {dragged.type === 'day' ? dayLabel(state, dragged.index) : describe(dragged)}
             </div>
           )}
@@ -165,12 +167,14 @@ export function PlanScreen() {
       </DndContext>
 
       {openMeal && <MealDialog key={openMeal} mealId={openMeal} onClose={() => setOpenMeal(null)} />}
+      {partiesOf && <DayPartiesDialog key={partiesOf} dayId={partiesOf} onClose={() => setPartiesOf(null)} />}
       {picker && (
         <RecipePicker
+          day={plan.days.find((d) => d.id === picker.dayId)!}
           course={picker.course}
           onClose={() => setPicker(null)}
-          onPick={(recipeId) => {
-            update((s) => addMeal(s, picker.dayId, picker.course, recipeId));
+          onPick={(recipeId, partyId) => {
+            update((s) => addMeal(s, picker.dayId, picker.course, recipeId, partyId));
             setPicker(null);
           }}
         />
@@ -179,8 +183,8 @@ export function PlanScreen() {
   );
 }
 
-function DayRow({ day, index, dragged, onOpen, onAdd }: {
-  day: Day; index: number; dragged: DragData | null; onOpen: (id: string) => void; onAdd: (course: CourseId) => void;
+function DayRow({ day, index, dragged, onOpen, onParties, onAdd }: {
+  day: Day; index: number; dragged: DragData | null; onOpen: (id: string) => void; onParties: () => void; onAdd: (course: CourseId) => void;
 }) {
   const { state, ctx, update } = useStore();
   const { days, startDate } = state.plan;
@@ -188,6 +192,7 @@ function DayRow({ day, index, dragged, onOpen, onAdd }: {
   const drop = useDroppable({ id: `drop-day:${day.id}`, data: { type: 'day', index } satisfies DropData });
   const unresolved = unresolvedInDay(ctx, day);
   const severe = unresolved.some((c) => c.severity === 'zavazna');
+  const tooMany = overAssigned(state, day);
   const isTarget = drop.isOver && dragged?.type === 'day' && dragged.index !== index;
   const name = `den ${index + 1}`;
 
@@ -195,12 +200,12 @@ function DayRow({ day, index, dragged, onOpen, onAdd }: {
     <li
       ref={drop.setNodeRef}
       className={`relative rounded-lg border bg-line lg:grid lg:grid-cols-[9.5rem_repeat(5,minmax(0,1fr))] lg:gap-px print:grid print:break-inside-avoid print:grid-cols-[6rem_repeat(5,minmax(0,1fr))] ${
-        isTarget ? 'border-navy ring-3 ring-navy/40' : 'border-line'
+        isTarget ? 'border-forest ring-3 ring-forest/40' : 'border-line'
       } ${drag.isDragging ? 'opacity-40' : ''}`}
     >
       <div
         ref={drag.setNodeRef} {...drag.listeners}
-        className="flex cursor-grab touch-manipulation flex-wrap items-center gap-x-2 rounded-t-lg bg-sky p-2 lg:flex-col lg:items-start lg:rounded-l-lg lg:rounded-tr-none print:bg-white"
+        className="flex cursor-grab touch-manipulation flex-wrap items-center gap-x-2 rounded-t-lg bg-leaf p-2 lg:flex-col lg:items-start lg:rounded-l-lg lg:rounded-tr-none print:bg-white"
       >
         <div className="flex items-center gap-1">
           <button
@@ -219,6 +224,16 @@ function DayRow({ day, index, dragged, onOpen, onAdd }: {
             <TriangleAlert size={13} aria-hidden />{plural(unresolved.length, 'varování', 'varování', 'varování')}
           </span>
         )}
+        {day.parties.length > 0 && (
+          <div className="flex max-w-full flex-wrap gap-1 lg:mt-1.5">
+            {[REST, ...day.parties.map((p) => p.id)].map((id) => <PartyTag key={id} day={day} partyId={id} />)}
+          </div>
+        )}
+        {tooMany.length > 0 && <p className="w-full text-xs font-semibold text-danger lg:mt-1 print:hidden">Ve skupinách je víc lidí než v táboře. Uprav počty.</p>}
+        <button
+          type="button" onClick={onParties} aria-label={`Skupiny: ${name}`}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-forest hover:bg-white lg:mt-1 print:hidden"
+        ><Users size={15} aria-hidden />{day.parties.length ? 'Upravit skupiny' : 'Rozdělit tábor'}</button>
         <div className="ml-auto flex lg:mt-auto lg:ml-0 lg:grid lg:grid-cols-4 print:hidden">
           <IconButton label={`Posunout ${name} výš`} className="size-8" disabled={index === 0}
             onClick={() => update((s) => moveDay(s, day.id, index - 1))}><ArrowUp size={16} /></IconButton>
@@ -247,20 +262,25 @@ function Slot({ day, course, courseName, dayName, last, dragging, onOpen, onAdd 
   const { setNodeRef, isOver } = useDroppable({
     id: `slot:${day.id}:${course}`, data: { type: 'slot', dayId: day.id, course } satisfies DropData,
   });
+  const { state } = useStore();
+  const missing = uncoveredParties(state, day, course);
   return (
     <section
       ref={setNodeRef} aria-label={`${courseName}, ${dayName}`}
-      className={`mt-px flex min-h-14 gap-2 p-2 lg:mt-0 lg:min-h-32 lg:flex-col ${isOver ? 'bg-sky' : 'bg-white'} ${
+      className={`mt-px flex min-h-14 gap-2 p-2 lg:mt-0 lg:min-h-32 lg:flex-col ${isOver ? 'bg-leaf' : 'bg-white'} ${
         last ? 'rounded-b-lg lg:rounded-r-lg lg:rounded-bl-none' : ''
       } print:min-h-0`}
     >
       <h3 className="w-20 shrink-0 pt-2 text-sm leading-tight text-muted lg:sr-only print:sr-only">{courseName}</h3>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        {day.meals[course].map((meal) => <MealCard key={meal.id} meal={meal} onOpen={() => onOpen(meal.id)} />)}
+        {day.meals[course].map((meal) => <MealCard key={meal.id} meal={meal} day={day} onOpen={() => onOpen(meal.id)} />)}
+        {missing.length > 0 && (
+          <p className="px-1 text-xs font-semibold text-warn print:hidden">Chybí jídlo: {missing.map((id) => partyName(day, id)).join(', ')}</p>
+        )}
         <button
           type="button" onClick={onAdd} aria-label={`Přidat jídlo: ${courseName}, ${dayName}`}
-          className={`flex min-h-9 items-center justify-center gap-1 rounded-md text-sm text-muted transition-colors hover:bg-sky hover:text-navy print:hidden ${
-            day.meals[course].length ? '' : 'flex-1 border border-dashed border-[#a9b6c8]'
+          className={`flex min-h-9 items-center justify-center gap-1 rounded-md text-sm text-muted transition-colors hover:bg-leaf hover:text-forest print:hidden ${
+            day.meals[course].length ? '' : 'flex-1 border border-dashed border-[#a3b8a4]'
           }`}
         >
           {dragging ? 'Přesunout sem' : <><Plus size={16} aria-hidden />Přidat</>}
@@ -270,11 +290,11 @@ function Slot({ day, course, courseName, dayName, last, dragging, onOpen, onAdd 
   );
 }
 
-function MealCard({ meal, onOpen }: { meal: PlannedMeal; onOpen: () => void }) {
+function MealCard({ meal, day, onOpen }: { meal: PlannedMeal; day: Day; onOpen: () => void }) {
   const { ctx } = useStore();
   const drag = useDraggable({ id: `meal:${meal.id}`, data: { type: 'meal', meal } satisfies DragData });
   const drop = useDroppable({ id: `drop-meal:${meal.id}`, data: { type: 'meal', mealId: meal.id } satisfies DropData });
-  const conflicts = mealConflicts(ctx, meal);
+  const conflicts = mealConflicts(ctx, meal, day);
   const open = conflicts.filter((c) => !c.resolved);
   const severe = open.some((c) => c.severity === 'zavazna');
   const names = [...new Set(open.map((c) => c.diner.name))];
@@ -286,16 +306,17 @@ function MealCard({ meal, onOpen }: { meal: PlannedMeal; onOpen: () => void }) {
       ref={(el) => { drag.setNodeRef(el); drop.setNodeRef(el); }}
       {...drag.listeners}
       className={`flex cursor-grab touch-manipulation items-start rounded-md border transition-shadow select-none ${
-        swapping ? 'border-navy bg-sky ring-3 ring-navy/40'
+        swapping ? 'border-forest bg-leaf ring-3 ring-forest/40'
           : severe ? 'border-danger/50 bg-danger-soft'
           : open.length ? 'border-warn/40 bg-warn-soft'
-          : 'border-line bg-enamel hover:border-navy/50'
+          : 'border-line bg-mist hover:border-forest/50'
       } ${drag.isDragging ? 'opacity-40' : ''} print:border-0 print:bg-white`}
     >
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 rounded-md py-1.5 pl-2.5 text-left text-sm print:p-0">
         <span className="block leading-snug font-medium break-words">{recipeName}</span>
+        <PartyTag day={day} partyId={meal.partyId} />
         {swapping ? (
-          <span className="mt-0.5 block text-xs font-semibold text-navy">Prohodit jídla</span>
+          <span className="mt-0.5 block text-xs font-semibold text-forest">Prohodit jídla</span>
         ) : open.length > 0 ? (
           <span className={`mt-0.5 flex items-start gap-1 text-xs font-semibold ${severe ? 'text-danger' : 'text-warn'}`}>
             <TriangleAlert size={13} className="mt-px shrink-0" aria-label="Varování:" />{names.join(', ')}

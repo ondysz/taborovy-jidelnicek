@@ -1,11 +1,12 @@
-import { COURSES, MAX_DAYS } from '../constants';
-import type { AppState, CourseId, Day, PlannedMeal } from '../types';
+import { ALL, COURSES, MAX_DAYS, REST } from '../constants';
+import type { AppState, CourseId, Day, Party, PlannedMeal } from '../types';
 import { formatDay } from './format';
 
 export const uid = () => crypto.randomUUID();
 
 export const emptyDay = (): Day => ({
   id: uid(),
+  parties: [],
   meals: { snidane: [], svacina1: [], obed: [], svacina2: [], vecere: [] },
 });
 
@@ -29,8 +30,33 @@ const mapSlots = (
     })),
   );
 
+/** Jídlo přesunuté do dne, kde jeho skupina není, bude pro všechny. */
+const fixParties = (state: AppState): AppState => {
+  const days = new Map(state.plan.days.map((d) => [d.id, d.parties]));
+  return mapSlots(state, (meals, dayId) =>
+    meals.map((m) => {
+      const parties = days.get(dayId)!;
+      const known = m.partyId === ALL || (m.partyId === REST ? parties.length > 0 : parties.some((p) => p.id === m.partyId));
+      return known ? m : { ...m, partyId: ALL };
+    }),
+  );
+};
+
+/** Jídla zrušené skupiny připadnou těm, kdo zůstali v táboře. */
+export function setParties(state: AppState, dayId: string, parties: Party[]): AppState {
+  const next = withDays(state, state.plan.days.map((d) => (d.id === dayId ? { ...d, parties } : d)));
+  return fixParties(
+    mapSlots(next, (meals, d) =>
+      d !== dayId ? meals : meals.map((m) =>
+        m.partyId === ALL || parties.some((p) => p.id === m.partyId) ? m : { ...m, partyId: REST },
+      ),
+    ),
+  );
+}
+
 export interface MealLocation {
   meal: PlannedMeal;
+  day: Day;
   dayId: string;
   dayIndex: number;
   course: CourseId;
@@ -39,7 +65,7 @@ export interface MealLocation {
 export function allMeals(state: AppState): MealLocation[] {
   return state.plan.days.flatMap((day, dayIndex) =>
     COURSES.flatMap(({ id: course }) =>
-      day.meals[course].map((meal) => ({ meal, dayId: day.id, dayIndex, course })),
+      day.meals[course].map((meal) => ({ meal, day, dayId: day.id, dayIndex, course })),
     ),
   );
 }
@@ -47,9 +73,9 @@ export function allMeals(state: AppState): MealLocation[] {
 export const findMeal = (state: AppState, mealId: string) =>
   allMeals(state).find((l) => l.meal.id === mealId);
 
-export const addMeal = (state: AppState, dayId: string, course: CourseId, recipeId: string) =>
+export const addMeal = (state: AppState, dayId: string, course: CourseId, recipeId: string, partyId: string = ALL) =>
   mapSlots(state, (meals, d, c) =>
-    d === dayId && c === course ? [...meals, { id: uid(), recipeId, substitutions: [] }] : meals,
+    d === dayId && c === course ? [...meals, { id: uid(), recipeId, partyId, substitutions: [] }] : meals,
   );
 
 export const removeMeal = (state: AppState, mealId: string) =>
@@ -62,21 +88,22 @@ export function moveMeal(state: AppState, mealId: string, dayId: string, course:
   const from = findMeal(state, mealId);
   if (!from || (from.dayId === dayId && from.course === course)) return state;
   if (!state.plan.days.some((d) => d.id === dayId)) return state;
-  return mapSlots(state, (meals, d, c) => {
+  return fixParties(mapSlots(state, (meals, d, c) => {
     const rest = meals.filter((m) => m.id !== mealId);
     return d === dayId && c === course ? [...rest, from.meal] : rest;
-  });
+  }));
 }
 
 export function swapMeals(state: AppState, aId: string, bId: string): AppState {
   const a = findMeal(state, aId)?.meal;
   const b = findMeal(state, bId)?.meal;
   if (!a || !b || aId === bId) return state;
-  return mapSlots(state, (meals) => meals.map((m) => (m.id === aId ? b : m.id === bId ? a : m)));
+  return fixParties(mapSlots(state, (meals) => meals.map((m) => (m.id === aId ? b : m.id === bId ? a : m))));
 }
 
 const cloneDay = (day: Day): Day => ({
   id: uid(),
+  parties: structuredClone(day.parties),
   meals: Object.fromEntries(
     COURSES.map(({ id }) => [
       id,
