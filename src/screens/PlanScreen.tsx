@@ -145,9 +145,11 @@ export function PlanScreen() {
           }
         }}
       >
-        <div className="mb-1 hidden grid-cols-[9.5rem_repeat(5,minmax(0,1fr))] gap-px px-px text-sm font-semibold text-muted lg:grid print:grid" aria-hidden>
+        <div className="mb-2 hidden grid-cols-[9.5rem_repeat(5,minmax(0,1fr))] gap-px px-px text-sm font-semibold text-muted lg:grid print:grid" aria-hidden>
           <span />
-          {COURSES.map((c) => <span key={c.id} className="px-2">{c.name}</span>)}
+          {COURSES.map((c) => (
+            <span key={c.id} data-course={c.id} className="mx-2 rounded border border-(--course-line) bg-(--course) px-2.5 py-0.5 text-ink">{c.name}</span>
+          ))}
         </div>
         <ol className="grid gap-3 print:gap-1">
           {plan.days.map((day, index) => (
@@ -265,12 +267,12 @@ function Slot({ day, course, courseName, dayName, last, dragging, onOpen, onAdd 
   const missing = uncoveredParties(state, day, course);
   return (
     <section
-      ref={setNodeRef} aria-label={`${courseName}, ${dayName}`}
+      ref={setNodeRef} data-course={course} aria-label={`${courseName}, ${dayName}`}
       className={`mt-px flex min-h-14 gap-2 p-2 lg:mt-0 lg:min-h-32 lg:flex-col ${isOver ? 'bg-leaf' : 'bg-white'} ${
         last ? 'rounded-b-lg lg:rounded-r-lg lg:rounded-bl-none' : ''
       } print:min-h-0`}
     >
-      <h3 className="w-20 shrink-0 pt-2 text-sm leading-tight text-muted lg:sr-only print:sr-only">{courseName}</h3>
+      <h3 className="w-22 shrink-0 self-start rounded border border-(--course-line) bg-(--course) px-1.5 py-1.5 text-sm leading-tight lg:sr-only print:sr-only">{courseName}</h3>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         {day.meals[course].map((meal) => <MealCard key={meal.id} meal={meal} day={day} onOpen={() => onOpen(meal.id)} />)}
         {missing.length > 0 && (
@@ -306,7 +308,7 @@ function MealCard({ meal, day, onOpen }: { meal: PlannedMeal; day: Day; onOpen: 
       {...drag.listeners}
       className={`flex cursor-grab touch-manipulation items-start rounded-md border transition-shadow select-none ${
         swapping ? 'border-forest bg-leaf ring-3 ring-forest/40'
-          : 'border-line bg-mist hover:border-forest/50'
+          : 'border-(--course-line) bg-(--course) hover:border-forest/60'
       } ${drag.isDragging ? 'opacity-40' : ''} print:border-0 print:bg-white`}
     >
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 rounded-md py-1.5 pl-2.5 text-left text-sm print:p-0">

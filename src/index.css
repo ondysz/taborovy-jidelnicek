@@ -28,6 +28,12 @@
 }
 
 @layer components {
+  /* Barvy chodů. Karta i popisek chodu je dědí z atributu data-course. */
+  [data-course='snidane'] { --course: #fdf1c4; --course-line: #dfca7c; }
+  [data-course='svacina1'] { --course: #e0f0cc; --course-line: #b3d08d; }
+  [data-course='obed'] { --course: #d3ecec; --course-line: #93c6c6; }
+  [data-course='svacina2'] { --course: #fbe3cb; --course-line: #e2b98d; }
+  [data-course='vecere'] { --course: #e2e3f7; --course-line: #b2b5de; }
   /* Řada smrků podél spodního okraje záhlaví. */
   .treeline {
     background-image: url('./treeline.svg');
