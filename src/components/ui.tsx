@@ -7,7 +7,7 @@ const VARIANTS = {
   primary: 'bg-forest text-white hover:bg-forest-dark disabled:bg-[#86998a]',
   secondary: 'border border-[#86998a] bg-white hover:bg-leaf disabled:text-[#86998a] disabled:hover:bg-white',
   ghost: 'text-forest hover:bg-leaf disabled:text-[#86998a] disabled:hover:bg-transparent',
-  danger: 'text-danger hover:bg-danger-soft disabled:text-[#86998a] disabled:hover:bg-transparent',
+  danger: 'text-muted hover:bg-leaf hover:text-ink disabled:text-[#86998a] disabled:hover:bg-transparent',
 };
 
 export function Button({
@@ -98,9 +98,9 @@ export function NumberField({
 }
 
 const SEVERITY_STYLE: Record<Severity, string> = {
-  mirna: 'bg-leaf text-forest',
-  stredni: 'bg-warn-soft text-warn',
-  zavazna: 'bg-danger-soft text-danger',
+  mirna: 'bg-mist text-muted',
+  stredni: 'bg-leaf text-forest',
+  zavazna: 'bg-warn-soft text-warn',
 };
 
 export const SeverityTag = ({ severity }: { severity: Severity }) => (

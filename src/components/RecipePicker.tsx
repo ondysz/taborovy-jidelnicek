@@ -1,4 +1,4 @@
-import { Check, TriangleAlert } from 'lucide-react';
+import { Check, CircleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { ALL, COURSES } from '../constants';
 import { recipeConflicts, uncoveredParties } from '../lib/calc';
@@ -36,7 +36,7 @@ export function RecipePicker({ day, course, onPick, onClose }: {
               <button type="button" onClick={() => onPick(r.id, partyId)} className="w-full rounded-md px-2 py-2.5 text-left hover:bg-leaf">
                 <span className="block font-medium">{r.name}</span>
                 {names.length ? (
-                  <span className="flex items-center gap-1 text-sm text-danger"><TriangleAlert size={14} aria-hidden />Náhradu potřebuje: {names.join(', ')}</span>
+                  <span className="flex items-center gap-1 text-sm text-muted"><CircleAlert size={14} className="shrink-0 text-warn" aria-hidden />Náhradu potřebuje: {names.join(', ')}</span>
                 ) : (
                   <span className="flex items-center gap-1 text-sm text-ok"><Check size={14} aria-hidden />Bez známého konfliktu</span>
                 )}

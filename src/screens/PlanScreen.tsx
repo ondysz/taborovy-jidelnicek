@@ -2,7 +2,7 @@ import {
   closestCenter, DndContext, DragOverlay, KeyboardSensor, MouseSensor, pointerWithin, rectIntersection,
   TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection,
 } from '@dnd-kit/core';
-import { ArrowDown, ArrowUp, Check, Copy, GripVertical, Plus, Trash2, TriangleAlert, Users } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, CircleAlert, Copy, GripVertical, Plus, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { DayPartiesDialog, PartyTag } from '../components/DayPartiesDialog';
 import { MealDialog } from '../components/MealDialog';
@@ -99,12 +99,12 @@ export function PlanScreen() {
           <strong>{plural(totals.people, 'strávník', 'strávníci', 'strávníků')}</strong>, vaří se {formatNumber(totals.portions, 1)} standardní porce
         </span>
         {unresolved > 0 ? (
-          <button type="button" onClick={firstUnresolved} className="inline-flex min-h-10 items-center gap-2 rounded-md bg-danger-soft px-3 font-semibold text-danger hover:underline">
-            <TriangleAlert size={17} aria-hidden />
-            {plural(unresolved, 'nevyřešené varování', 'nevyřešená varování', 'nevyřešených varování')}, ukázat první
+          <button type="button" onClick={firstUnresolved} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-line bg-white px-3 font-medium hover:bg-leaf">
+            <CircleAlert size={17} className="text-warn" aria-hidden />
+            Chybí {plural(unresolved, 'náhrada', 'náhrady', 'náhrad')}, ukázat první
           </button>
         ) : (
-          <span className="inline-flex min-h-10 items-center gap-2 font-medium text-ok"><Check size={17} aria-hidden />Žádné nevyřešené varování</span>
+          <span className="inline-flex min-h-10 items-center gap-2 font-medium text-ok"><Check size={17} aria-hidden />Všechny náhrady jsou vyřešené</span>
         )}
         {unchecked.length > 0 && (
           <span className="text-warn">
@@ -191,7 +191,6 @@ function DayRow({ day, index, dragged, onOpen, onParties, onAdd }: {
   const drag = useDraggable({ id: `day:${day.id}`, data: { type: 'day', day, index } satisfies DragData });
   const drop = useDroppable({ id: `drop-day:${day.id}`, data: { type: 'day', index } satisfies DropData });
   const unresolved = unresolvedInDay(ctx, day);
-  const severe = unresolved.some((c) => c.severity === 'zavazna');
   const tooMany = overAssigned(state, day);
   const isTarget = drop.isOver && dragged?.type === 'day' && dragged.index !== index;
   const name = `den ${index + 1}`;
@@ -219,9 +218,9 @@ function DayRow({ day, index, dragged, onOpen, onParties, onAdd }: {
         </div>
         {unresolved.length > 0 && (
           <span
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-semibold lg:mt-1 print:hidden ${severe ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn'}`}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs font-medium text-muted lg:mt-1 print:hidden"
           >
-            <TriangleAlert size={13} aria-hidden />{plural(unresolved.length, 'varování', 'varování', 'varování')}
+            <CircleAlert size={13} className="text-warn" aria-hidden />Chybí {plural(unresolved.length, 'náhrada', 'náhrady', 'náhrad')}
           </span>
         )}
         {day.parties.length > 0 && (
@@ -307,8 +306,6 @@ function MealCard({ meal, day, onOpen }: { meal: PlannedMeal; day: Day; onOpen: 
       {...drag.listeners}
       className={`flex cursor-grab touch-manipulation items-start rounded-md border transition-shadow select-none ${
         swapping ? 'border-forest bg-leaf ring-3 ring-forest/40'
-          : severe ? 'border-danger/50 bg-danger-soft'
-          : open.length ? 'border-warn/40 bg-warn-soft'
           : 'border-line bg-mist hover:border-forest/50'
       } ${drag.isDragging ? 'opacity-40' : ''} print:border-0 print:bg-white`}
     >
@@ -318,8 +315,8 @@ function MealCard({ meal, day, onOpen }: { meal: PlannedMeal; day: Day; onOpen: 
         {swapping ? (
           <span className="mt-0.5 block text-xs font-semibold text-forest">Prohodit jídla</span>
         ) : open.length > 0 ? (
-          <span className={`mt-0.5 flex items-start gap-1 text-xs font-semibold ${severe ? 'text-danger' : 'text-warn'}`}>
-            <TriangleAlert size={13} className="mt-px shrink-0" aria-label="Varování:" />{names.join(', ')}
+          <span className={`mt-0.5 flex items-start gap-1 text-xs ${severe ? 'font-semibold text-ink' : 'font-medium text-muted'}`}>
+            <CircleAlert size={13} className="mt-px shrink-0 text-warn" aria-label={severe ? 'Chybí náhrada, závažná alergie:' : 'Chybí náhrada:'} />{names.join(', ')}
           </span>
         ) : conflicts.length > 0 ? (
           <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-ok"><Check size={13} aria-hidden />Náhrady zajištěné</span>

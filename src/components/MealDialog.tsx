@@ -1,4 +1,4 @@
-import { Check, Trash2, TriangleAlert } from 'lucide-react';
+import { Check, Trash2, CircleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { ALLERGENS, COURSES } from '../constants';
 import { audience, matchingRestrictions, mealConflicts, mealNeeds, type Conflict } from '../lib/calc';
@@ -139,7 +139,7 @@ function ConflictRow({ conflict: c, baseAmount, onChange }: {
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        {c.resolved ? <Check size={17} className="text-ok" aria-label="Vyřešeno" /> : <TriangleAlert size={17} className="text-danger" aria-label="Nevyřešeno" />}
+        {c.resolved ? <Check size={17} className="text-ok" aria-label="Vyřešeno" /> : <CircleAlert size={17} className="text-warn" aria-label="Chybí náhrada" />}
         <strong>{diner.name}</strong>
         <SeverityTag severity={c.severity} />
         <span>
@@ -147,7 +147,7 @@ function ConflictRow({ conflict: c, baseAmount, onChange }: {
         </span>
       </div>
       {c.restrictions.filter((r) => r.note && r.allergen !== 'vlastni').map((r) => <p key={r.id} className="mt-1 text-sm text-muted">{r.note}</p>)}
-      {c.severity === 'zavazna' && <p className="mt-1 text-sm font-medium text-danger">Připravit odděleně a zkontrolovat složení na obalu.</p>}
+      {c.severity === 'zavazna' && <p className="mt-1 text-sm font-medium text-warn">Připravit odděleně a zkontrolovat složení na obalu.</p>}
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <div className="min-w-48 flex-1">
           <label htmlFor={`sub-${id}`} className="label">Náhrada</label>
@@ -172,7 +172,7 @@ function ConflictRow({ conflict: c, baseAmount, onChange }: {
           </div>
         )}
       </div>
-      {PROBLEM[c.status] && <p className="mt-1.5 text-sm font-medium text-danger">{PROBLEM[c.status]}</p>}
+      {PROBLEM[c.status] && <p className="mt-1.5 text-sm font-medium text-warn">{PROBLEM[c.status]}</p>}
     </li>
   );
 }

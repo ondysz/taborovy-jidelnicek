@@ -1,4 +1,4 @@
-import { Copy, FileSpreadsheet, Printer, TriangleAlert } from 'lucide-react';
+import { CircleAlert, Copy, FileSpreadsheet, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { Button, PageHeader } from '../components/ui';
 import { rangeKey, shoppingList, type ShoppingLine } from '../lib/calc';
@@ -52,9 +52,9 @@ export function ShoppingScreen() {
       <h1 className="mb-3 hidden text-xl font-bold print:block">{title}</h1>
 
       {list.unresolved > 0 && (
-        <p className="mb-5 flex items-start gap-2 rounded-md bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
-          <TriangleAlert size={18} className="shrink-0" aria-hidden />
-          V tomto rozsahu {list.unresolved === 1 ? 'zbývá' : 'je'} {plural(list.unresolved, 'nevyřešené varování', 'nevyřešená varování', 'nevyřešených varování')}. Náhrady pro ně v seznamu chybí.
+        <p className="mb-5 flex items-start gap-2 rounded-md border border-line bg-white px-4 py-3 text-sm">
+          <CircleAlert size={18} className="shrink-0 text-warn" aria-hidden />
+          V těchto dnech zbývá vybrat {plural(list.unresolved, 'náhradu', 'náhrady', 'náhrad')}, v seznamu proto ještě nejsou.
         </p>
       )}
 

@@ -58,7 +58,7 @@ export function RecipesScreen() {
                   <span className="mt-0.5 block text-sm text-muted">
                     {r.items.map((i) => { const ing = ctx.ingredients.get(i.ingredientId)!; return `${ing.name} ${formatAmount(i.amount, ing.unit)}`; }).join(', ')}
                   </span>
-                  {recipeAllergens(ctx, r).length > 0 && <span className="mt-0.5 block text-sm text-warn">Obsahuje: {recipeAllergens(ctx, r).map((a) => ALLERGENS[a].toLowerCase()).join(', ')}</span>}
+                  {recipeAllergens(ctx, r).length > 0 && <span className="mt-0.5 block text-sm text-forest">Obsahuje: {recipeAllergens(ctx, r).map((a) => ALLERGENS[a].toLowerCase()).join(', ')}</span>}
                 </button>
               </li>
             ))
@@ -67,7 +67,7 @@ export function RecipesScreen() {
                 <button type="button" className={`${row} flex flex-wrap items-baseline gap-x-4`} onClick={() => setIngredient(i)}>
                   <strong className="font-semibold">{i.name}</strong>
                   <span className="text-sm text-muted">{CATEGORIES.find((c) => c.id === i.category)!.name}, v {i.unit}</span>
-                  {i.allergens.length > 0 && <span className="text-sm text-warn">{i.allergens.map((a) => ALLERGENS[a].toLowerCase()).join(', ')}</span>}
+                  {i.allergens.length > 0 && <span className="text-sm text-forest">{i.allergens.map((a) => ALLERGENS[a].toLowerCase()).join(', ')}</span>}
                 </button>
               </li>
             ))}
